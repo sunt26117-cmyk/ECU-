@@ -31,14 +31,14 @@ export function PageHeader({
 
   return (
     <header
-      className={`mx-auto w-full ${maxWidthClass} px-4 sm:px-7 xl:px-10 pt-5 pb-3 ${className}`}
+      className={`workbench-header mx-auto w-full ${maxWidthClass} px-4 sm:px-7 xl:px-10 pt-5 pb-4 ${className}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <h1 className="t-page text-[var(--text-primary)]">{title}</h1>
             {subtitle && (
-              <div className="text-xs text-[var(--text-muted)]">{subtitle}</div>
+              <div className="text-[length:var(--font-size-aux)] text-[var(--text-muted)]">{subtitle}</div>
             )}
           </div>
         </div>
@@ -48,7 +48,7 @@ export function PageHeader({
             <div
               role="tablist"
               aria-label={`${title} 视图切换`}
-              className="flex items-center gap-0.5 rounded-lg bg-[var(--bg-subtle)] p-0.5 text-xs"
+              className="flex flex-wrap items-center gap-x-1 gap-y-1 text-[13px]"
             >
               {tabs.map((tab) => {
                 const active = activeTab === tab.id;
@@ -59,10 +59,10 @@ export function PageHeader({
                     role="tab"
                     aria-selected={active}
                     onClick={() => onTab(tab.id)}
-                    className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 transition-colors whitespace-nowrap ${
+                    className={`inline-flex items-center gap-1.5 min-h-9 border-b-2 px-2.5 py-1.5 transition-colors whitespace-nowrap ${
                       active
-                        ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] font-medium shadow-xs'
-                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                        ? 'border-[var(--accent)] font-semibold text-[var(--accent)]'
+                        : 'border-transparent text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
                     }`}
                   >
                     <span>{tab.label}</span>

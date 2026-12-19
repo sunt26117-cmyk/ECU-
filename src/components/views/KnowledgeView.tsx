@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Edit3, Pin, Plus, Search, Trash2, X } from 'lucide-react';
+import { Pin, Plus, Search } from 'lucide-react';
 import {
   getProjectColorKey,
   resolveWorkCategories,
@@ -23,6 +23,7 @@ export function KnowledgeView() {
     upsertNote,
     deleteNote,
     selectItem,
+    setPreviewAttachment,
     showNotice,
   } = useWorkspace();
 
@@ -35,6 +36,20 @@ export function KnowledgeView() {
     prefillExperienceSource ? 'experience' : 'edr'
   );
   const [search, setSearch] = useState('');
+  const [projectFilter, setProjectFilter] = useState('');
+  const [domainFilter, setDomainFilter] = useState('');
+  const [selectedDecisionId, setSelectedDecisionId] = useState<string | null>(null);
+  const [selectedIssueId, setSelectedIssueId] = useState<string | null>(null);
+
+  const projectOptions = [...new Set([
+    ...data.projects.map((project) => project.name),
+    ...[...data.decisions, ...data.notes, ...data.experiences, ...data.workItems].map((record) => record.project),
+  ].filter(Boolean))];
+  const domainOptions = [...new Set([
+    ...categories,
+    ...data.decisions.map((record) => record.domain),
+    ...[...data.notes, ...data.experiences, ...data.workItems].map((record) => record.category),
+  ].filter(Boolean))];
 
   useEffect(() => {
     if (prefillExperienceSource) {
@@ -48,7 +63,9 @@ export function KnowledgeView() {
   const [edrTitle, setEdrTitle] = useState('');
   const [edrProj, setEdrProj] = useState(data.settings.activeProject || data.projects[0]?.name || 'E68');
   const [edrDomain, setEdrDomain] = useState(categories[0] ?? '电源/功耗');
+  const [edrVersion, setEdrVersion] = useState('');
   const [edrFinal, setEdrFinal] = useState('');
+  const [edrEvidence, setEdrEvidence] = useState('');
   const [edrAlt, setEdrAlt] = useState('');
   const [edrRat, setEdrRat] = useState('');
 
@@ -63,58 +80,39 @@ export function KnowledgeView() {
 
   const q = search.trim().toLowerCase();
 
-  const filteredDecisions = useMemo(
-    () =>
-      data.decisions.filter(
-        (d) =>
-          !q ||
-          d.title.toLowerCase().includes(q) ||
-          d.project.toLowerCase().includes(q) ||
-          d.domain.toLowerCase().includes(q) ||
-          d.finalDecision.toLowerCase().includes(q)
-      ),
-    [data.decisions, q]
+  const matchesScope = (project: string, domain: string) =>
+    (!projectFilter || project === projectFilter) && (!domainFilter || domain === domainFilter);
+  const matchesQuery = (...fields: Array<string | undefined>) =>
+    !q || fields.some((field) => field?.toLowerCase().includes(q));
+
+  const filteredDecisions = data.decisions.filter((decision) =>
+    matchesScope(decision.project, decision.domain) &&
+    matchesQuery(decision.title, decision.project, decision.domain, decision.finalDecision,
+      decision.alternativesRejected, decision.rationaleAndApprovers, decision.version, decision.decisiveEvidence)
+  );
+  const filteredNotes = data.notes
+    .filter((note) => matchesScope(note.project, note.category) &&
+      matchesQuery(note.title, note.content, note.project, note.category))
+    .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
+  const closedIssues = data.workItems.filter((issue) =>
+    issue.kind === 'issue' && issue.status === '已关闭' &&
+    matchesScope(issue.project, issue.category) &&
+    matchesQuery(issue.id, issue.title, issue.project, issue.category, issue.rootCause,
+      issue.correctiveAction, issue.verificationEvidence)
   );
 
-  const filteredNotes = useMemo(
-    () =>
-      [...data.notes]
-        .filter(
-          (n) =>
-            !q ||
-            n.title.toLowerCase().includes(q) ||
-            n.content.toLowerCase().includes(q) ||
-            n.project.toLowerCase().includes(q)
-        )
-        .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned))),
-    [data.notes, q]
-  );
-
-  const selectedNote = useMemo(
-    () => filteredNotes.find((n) => n.id === selectedNoteId) ?? null,
-    [filteredNotes, selectedNoteId]
-  );
-
-  const closedIssues = useMemo(
-    () =>
-      data.workItems.filter(
-        (w) =>
-          w.kind === 'issue' &&
-          w.status === '已关闭' &&
-          (!q ||
-            w.title.toLowerCase().includes(q) ||
-            w.project.toLowerCase().includes(q) ||
-            (w.rootCause ?? '').toLowerCase().includes(q))
-      ),
-    [data.workItems, q]
-  );
+  const selectedDecision = filteredDecisions.find((d) => d.id === selectedDecisionId) ?? filteredDecisions[0];
+  const selectedNote = filteredNotes.find((n) => n.id === selectedNoteId) ?? filteredNotes[0];
+  const selectedIssue = closedIssues.find((issue) => issue.id === selectedIssueId) ?? closedIssues[0];
 
   const openCreateEdr = () => {
     setEditingEdrId(null);
     setEdrTitle('');
     setEdrProj(data.settings.activeProject || data.projects[0]?.name || 'E68');
     setEdrDomain(categories[0] ?? '电源/功耗');
+    setEdrVersion('');
     setEdrFinal('');
+    setEdrEvidence('');
     setEdrAlt('');
     setEdrRat('');
     setEdrFormOpen(true);
@@ -125,7 +123,9 @@ export function KnowledgeView() {
     setEdrTitle(dec.title);
     setEdrProj(dec.project);
     setEdrDomain(dec.domain);
+    setEdrVersion(dec.version ?? '');
     setEdrFinal(dec.finalDecision);
+    setEdrEvidence(dec.decisiveEvidence ?? '');
     setEdrAlt(dec.alternativesRejected);
     setEdrRat(dec.rationaleAndApprovers);
     setEdrFormOpen(true);
@@ -137,17 +137,21 @@ export function KnowledgeView() {
     const existing = editingEdrId
       ? data.decisions.find((d) => d.id === editingEdrId)
       : undefined;
-    upsertDecision({
+    const saved = upsertDecision({
       id: editingEdrId ?? undefined,
       title: edrTitle.trim(),
       project: edrProj,
       domain: edrDomain,
+      version: edrVersion.trim() || undefined,
       finalDecision: edrFinal.trim(),
+      decisiveEvidence: edrEvidence.trim() || undefined,
+      isSample: existing?.isSample,
       alternativesRejected: edrAlt.trim(),
       rationaleAndApprovers: edrRat.trim(),
       attachments: existing?.attachments ?? [],
       sourceItemId: existing?.sourceItemId,
     });
+    setSelectedDecisionId(saved.id);
     setEdrFormOpen(false);
     setEditingEdrId(null);
     showNotice(editingEdrId ? '已更新工程决策（EDR）' : '已记录工程决策（EDR）');
@@ -177,7 +181,7 @@ export function KnowledgeView() {
     const existing = editingNoteId
       ? data.notes.find((n) => n.id === editingNoteId)
       : undefined;
-    upsertNote({
+    const saved = upsertNote({
       id: editingNoteId ?? undefined,
       title: noteTitle.trim(),
       project: noteProj,
@@ -185,6 +189,7 @@ export function KnowledgeView() {
       content: noteContent.trim(),
       pinned: existing?.pinned,
     });
+    setSelectedNoteId(saved.id);
     setNoteFormOpen(false);
     setEditingNoteId(null);
     showNotice(editingNoteId ? '已更新快速笔记' : '已保存快速笔记');
@@ -192,13 +197,13 @@ export function KnowledgeView() {
 
   return (
     <div className="mx-auto w-full max-w-[1600px] px-4 sm:px-7 xl:px-10 py-5 pb-24 md:pb-14 space-y-5">
-      <LibraryHeader subtitle="重要决策留依据，四步法沉淀带适用电路与副作用的工程经验" />
+      <LibraryHeader />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div
           role="tablist"
           aria-label="知识库子分类"
-          className="flex items-center gap-1 rounded-lg bg-[var(--bg-subtle)] p-1"
+          className="flex max-w-full items-center gap-1 overflow-x-auto rounded-lg bg-[var(--bg-subtle)] p-1"
         >
           {(
             [
@@ -231,15 +236,26 @@ export function KnowledgeView() {
           ))}
         </div>
 
-        <div className="relative">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="按项目/器件/关键词秒搜…"
+            aria-label="搜索知识库"
+            placeholder="搜索标题、器件或关键词"
             className="workbench-input !w-56 !pl-8 !py-1.5"
           />
+          </div>
+          <select aria-label="筛选项目" value={projectFilter} onChange={(event) => setProjectFilter(event.target.value)} className="workbench-select !w-auto">
+            <option value="">所有项目</option>
+            {projectOptions.map((project) => <option key={project}>{project}</option>)}
+          </select>
+          <select aria-label="筛选领域" value={domainFilter} onChange={(event) => setDomainFilter(event.target.value)} className="workbench-select !w-auto">
+            <option value="">所有领域</option>
+            {domainOptions.map((domain) => <option key={domain}>{domain}</option>)}
+          </select>
         </div>
       </div>
 
@@ -276,6 +292,7 @@ export function KnowledgeView() {
                   onChange={(e) => setEdrProj(e.target.value)}
                   className="workbench-select"
                 >
+                  {!data.projects.some((project) => project.name === edrProj) && <option>{edrProj}</option>}
                   {data.projects.map((p) => (
                     <option key={p.id} value={p.name}>
                       {p.name}
@@ -297,6 +314,8 @@ export function KnowledgeView() {
                   ))}
                 </select>
               </div>
+              <input value={edrVersion} onChange={(event) => setEdrVersion(event.target.value)}
+                aria-label="适用项目版本" placeholder="适用项目版本（例如 B1）" className="workbench-input" />
               <AutoResizeTextarea
                 rows={2}
                 value={edrFinal}
@@ -304,6 +323,9 @@ export function KnowledgeView() {
                 placeholder="1. 最终结论：决定采用什么方案？"
                 className="workbench-textarea"
               />
+              <AutoResizeTextarea rows={2} value={edrEvidence}
+                onChange={(event) => setEdrEvidence(event.target.value)}
+                aria-label="决定性依据" placeholder="决定性依据（例如低温启动最低电压）" className="workbench-textarea" />
               <AutoResizeTextarea
                 rows={2}
                 value={edrAlt}
@@ -339,86 +361,63 @@ export function KnowledgeView() {
             </form>
           )}
 
-          <div className="space-y-3">
-            {filteredDecisions.map((dec) => {
-              const pColorKey = getProjectColorKey(dec.project, data.projects);
-              return (
-                <article key={dec.id} className="workbench-card p-5 space-y-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-                        {dec.title}
-                      </h2>
-                      <div className="mt-0.5 flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
-                        <ProjectMark colorKey={pColorKey} />
-                        <span>{dec.project}</span>
-                        <span>·</span>
-                        <span>{dec.domain}</span>
-                        <span>·</span>
-                        <span className="font-mono-num">{dec.createdAt.slice(0, 10)}</span>
-                      </div>
+          {selectedDecision ? (
+            <ReaderLayout label="工程决策结果" results={filteredDecisions.map((decision) => ({
+              id: decision.id,
+              title: decision.title,
+              scope: [decision.project, decision.version, decision.domain].filter(Boolean).join(' · '),
+              summary: decision.finalDecision,
+            }))} activeId={selectedDecision.id} onSelect={setSelectedDecisionId}>
+              <article key={selectedDecision.id} className="workbench-card min-w-0 p-5 sm:p-7 space-y-5">
+                <header className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
+                      <ProjectMark colorKey={getProjectColorKey(selectedDecision.project, data.projects)} />
+                      {[selectedDecision.project, selectedDecision.version, selectedDecision.domain, selectedDecision.createdAt.slice(0, 10)].filter(Boolean).join(' · ')}
                     </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => openEditEdr(dec)}
-                        aria-label={`编辑决策 ${dec.title}`}
-                        className="rounded p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-                      >
-                        <Edit3 className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => deleteDecision(dec.id)}
-                        aria-label={`删除决策 ${dec.title}`}
-                        className="rounded p-1.5 text-[var(--text-muted)] hover:bg-[var(--sem-red-soft)] hover:text-[var(--sem-red-text)]"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
+                    <h2 className="mt-1 text-lg font-semibold text-[var(--text-primary)]">{selectedDecision.title}</h2>
                   </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1 text-xs leading-relaxed">
-                    <div>
-                      <div className="font-medium text-[var(--text-muted)] mb-1">
-                        最终结论
-                      </div>
-                      <p className="text-[var(--text-primary)]">{dec.finalDecision}</p>
-                    </div>
-                    <div>
-                      <div className="font-medium text-[var(--text-muted)] mb-1">
-                        备选与舍弃原因
-                      </div>
-                      <p className="text-[var(--text-secondary)]">
-                        {dec.alternativesRejected || '—'}
-                      </p>
-                    </div>
-                    <div>
-                      <div className="font-medium text-[var(--text-muted)] mb-1">
-                        依据与确认人
-                      </div>
-                      <p className="text-[var(--text-secondary)]">
-                        {dec.rationaleAndApprovers || '—'}
-                      </p>
-                    </div>
+                  <div className="flex items-center gap-2">
+                    <button type="button" className={actionClass} onClick={() => openEditEdr(selectedDecision)}>编辑</button>
+                    <button type="button" className={actionClass} onClick={() => deleteDecision(selectedDecision.id)}>删除</button>
                   </div>
-                </article>
-              );
-            })}
-          </div>
+                </header>
+                <div className="rounded-lg bg-[var(--accent-soft)] p-4">
+                  <h3 className="text-xs font-semibold text-[var(--accent)]">最终选择</h3>
+                  <p className="mt-1 whitespace-pre-wrap text-base font-medium leading-relaxed">{selectedDecision.finalDecision || '暂无结论'}</p>
+                </div>
+                {(selectedDecision.decisiveEvidence || selectedDecision.rationaleAndApprovers) && (
+                  <div>
+                    <h3 className="text-xs font-semibold text-[var(--text-muted)]">决定性依据</h3>
+                    <p className="mt-1 text-sm">{selectedDecision.decisiveEvidence || selectedDecision.rationaleAndApprovers.split(/\n| ｜ /)[0]}</p>
+                  </div>
+                )}
+                <details className="border-t border-[var(--border-hairline)] pt-3">
+                  <summary className="cursor-pointer text-sm font-medium">备选方案、完整依据与附件</summary>
+                  <div className="mt-3 space-y-3 text-sm leading-relaxed text-[var(--text-secondary)]">
+                    <p className="whitespace-pre-wrap"><strong>其他方案与取舍 </strong>{selectedDecision.alternativesRejected || '暂无记录'}</p>
+                    <p className="whitespace-pre-wrap"><strong>依据与确认人 </strong>{selectedDecision.rationaleAndApprovers || '暂无记录'}</p>
+                    {selectedDecision.attachments?.length > 0 && <ul className="list-disc pl-5">
+                      {selectedDecision.attachments.map((attachment) => <li key={attachment.id}>
+                        <button type="button" className="text-[var(--accent)] underline" onClick={() => setPreviewAttachment(attachment)}>{attachment.name}</button>
+                      </li>)}
+                    </ul>}
+                    {selectedDecision.sourceItemId && (
+                      <button type="button" className={actionClass} onClick={() => selectItem(selectedDecision.sourceItemId!)}>查看来源工作项</button>
+                    )}
+                  </div>
+                </details>
+              </article>
+            </ReaderLayout>
+          ) : <ReaderEmpty text="暂无匹配的工程决策。" />}
         </div>
       )}
 
-      {/* TAB 2: Bounded Engineering Experiences */}
-      {tab === 'experience' && <ExperienceTabPanel searchQuery={search} />}
+      {tab === 'experience' && <ExperienceTabPanel searchQuery={search} projectFilter={projectFilter} domainFilter={domainFilter} />}
 
-      {/* TAB 3: Quick Notes + Sticky Bottom Shared Action Bar */}
       {tab === 'notes' && (
         <div className="space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs text-[var(--text-muted)]">
-              点击任意笔记卡片可选中并在底部快捷置顶、编辑或删除
-            </span>
+          <div className="flex justify-end">
             <button
               type="button"
               onClick={() => (noteFormOpen ? setNoteFormOpen(false) : openCreateNote())}
@@ -428,6 +427,7 @@ export function KnowledgeView() {
               {noteFormOpen ? '收起表单' : '新建笔记'}
             </button>
           </div>
+
 
           {noteFormOpen && (
             <form onSubmit={handleSaveNote} className="workbench-card p-4 space-y-3 text-xs">
@@ -448,6 +448,7 @@ export function KnowledgeView() {
                   onChange={(e) => setNoteProj(e.target.value)}
                   className="workbench-select"
                 >
+                  {!data.projects.some((project) => project.name === noteProj) && <option>{noteProj}</option>}
                   {data.projects.map((p) => (
                     <option key={p.id} value={p.name}>
                       {p.name}
@@ -459,7 +460,7 @@ export function KnowledgeView() {
                   onChange={(e) => setNoteCat(e.target.value)}
                   className="workbench-select"
                 >
-                  {['会议结论', '调试记录', '器件选型', '通用'].map((c) => (
+                  {[...new Set(['会议结论', '调试记录', '器件选型', '通用', noteCat])].map((c) => (
                     <option key={c} value={c}>
                       {c}
                     </option>
@@ -495,192 +496,89 @@ export function KnowledgeView() {
             </form>
           )}
 
-          <div className="space-y-3">
-            {filteredNotes.map((note) => {
-              const isSelected = selectedNote?.id === note.id;
-              const pColorKey = getProjectColorKey(note.project, data.projects);
-              return (
-                <article
-                  key={note.id}
-                  onClick={() =>
-                    setSelectedNoteId((prev) => (prev === note.id ? null : note.id))
-                  }
-                  className={`workbench-card cursor-pointer p-4 space-y-2 transition-colors ${
-                    isSelected
-                      ? '!border-[var(--accent)] !bg-[var(--bg-focus-tint)]'
-                      : 'hover:border-[var(--border-control)]'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="flex items-center gap-1.5">
-                        {note.pinned && (
-                          <Pin
-                            className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]"
-                            aria-label="已置顶"
-                          />
-                        )}
-                        <h3 className="text-sm font-semibold text-[var(--text-primary)]">
-                          {note.title}
-                        </h3>
-                      </div>
-                      <div className="mt-0.5 flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
-                        <ProjectMark colorKey={pColorKey} />
-                        <span>{note.project}</span>
-                        <span>·</span>
-                        <span>{note.category}</span>
-                        <span>·</span>
-                        <span className="font-mono-num">{note.updatedAt.slice(0, 10)}</span>
-                      </div>
-                    </div>
-                    <div
-                      className="flex items-center gap-1"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => upsertNote({ ...note, pinned: !note.pinned })}
-                        aria-label={note.pinned ? '取消置顶' : '置顶笔记'}
-                        className={`p-1 rounded ${
-                          note.pinned
-                            ? 'text-[var(--accent)]'
-                            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                        }`}
-                      >
-                        <Pin className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openEditNote(note)}
-                        aria-label={`编辑笔记 ${note.title}`}
-                        className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                      >
-                        <Edit3 className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => deleteNote(note.id)}
-                        aria-label={`删除笔记 ${note.title}`}
-                        className="p-1 text-[var(--text-muted)] hover:text-[var(--sem-red-text)]"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                  <pre className="whitespace-pre-wrap font-sans text-xs leading-relaxed text-[var(--text-secondary)]">
-                    {note.content}
-                  </pre>
-                </article>
-              );
-            })}
-          </div>
-
-          {/* Sticky Bottom Shared Action Bar for Selected Note */}
-          {selectedNote && (
-            <div className="sticky bottom-4 z-20 mx-auto flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--accent)]/40 bg-[var(--bg-surface)] px-4 py-2.5 text-xs shadow-lg">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="rounded bg-[var(--accent-soft)] px-2 py-0.5 font-medium text-[var(--accent)] shrink-0">
-                  已选笔记
-                </span>
-                <span className="truncate font-medium text-[var(--text-primary)]">
-                  {selectedNote.title}
-                </span>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() =>
-                    upsertNote({ ...selectedNote, pinned: !selectedNote.pinned })
-                  }
-                  className="inline-flex items-center gap-1 rounded-md border border-[var(--border-control)] px-2.5 py-1 text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
-                >
-                  <Pin className="h-3.5 w-3.5" />
-                  {selectedNote.pinned ? '取消置顶' : '置顶'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openEditNote(selectedNote)}
-                  className="inline-flex items-center gap-1 rounded-md border border-[var(--border-control)] px-2.5 py-1 text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
-                >
-                  <Edit3 className="h-3.5 w-3.5" />
-                  编辑
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    deleteNote(selectedNote.id);
-                    setSelectedNoteId(null);
-                  }}
-                  className="inline-flex items-center gap-1 rounded-md border border-[var(--sem-red)]/35 bg-[var(--sem-red-soft)] px-2.5 py-1 text-[var(--sem-red-text)] hover:brightness-95"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  删除
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSelectedNoteId(null)}
-                  aria-label="取消选中笔记"
-                  className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* TAB 4: Closed Issues Archive */}
-      {tab === 'history' && (
-        <div className="space-y-3">
-          {closedIssues.length === 0 ? (
-            <div className="workbench-card py-10 text-center text-xs text-[var(--text-muted)]">
-              暂无已关闭的历史问题单。
-            </div>
-          ) : (
-            closedIssues.map((iss) => (
-              <article key={iss.id} className="workbench-card p-5 space-y-2.5 text-xs">
-                <div className="flex items-start justify-between gap-2">
+          {selectedNote ? (
+            <ReaderLayout label="快速笔记结果" results={filteredNotes.map((note) => ({
+              id: note.id, title: note.title, scope: [note.project, note.category].join(' · '), summary: note.content,
+            }))} activeId={selectedNote.id} onSelect={setSelectedNoteId}>
+              <article key={selectedNote.id} className="workbench-card min-w-0 p-5 sm:p-7 space-y-4">
+                <header className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <button
-                      type="button"
-                      onClick={() => selectItem(iss.id)}
-                      className="text-sm font-semibold text-[var(--text-primary)] hover:text-[var(--accent)] text-left"
-                    >
-                      {iss.id} · {iss.title}
-                    </button>
-                    <div className="mt-0.5 text-[var(--text-muted)]">
-                      {iss.project} · {iss.category} · 关闭于{' '}
-                      <span className="font-mono-num">
-                        {iss.doneDate ?? iss.updatedAt.slice(0, 10)}
-                      </span>
-                    </div>
+                    <p className="text-xs text-[var(--text-muted)]">{selectedNote.project} · {selectedNote.category} · {selectedNote.updatedAt.slice(0, 10)}</p>
+                    <h2 className="mt-1 text-lg font-semibold text-[var(--text-primary)]">{selectedNote.title}</h2>
                   </div>
-                </div>
-
-                {iss.rootCause && (
-                  <p className="text-[var(--text-secondary)]">
-                    <strong className="text-[var(--text-primary)]">根因：</strong>
-                    {iss.rootCause}
-                  </p>
-                )}
-                {iss.correctiveAction && (
-                  <p className="text-[var(--text-secondary)]">
-                    <strong className="text-[var(--text-primary)]">整改：</strong>
-                    {iss.correctiveAction}
-                  </p>
-                )}
-                {iss.verificationEvidence && (
-                  <p className="text-[var(--text-secondary)]">
-                    <strong className="text-[var(--text-primary)]">验证依据：</strong>
-                    {iss.verificationEvidence}
-                  </p>
-                )}
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" className={actionClass} onClick={() => upsertNote({ ...selectedNote, pinned: !selectedNote.pinned })}>
+                      <Pin className="h-3.5 w-3.5" /> {selectedNote.pinned ? '取消置顶' : '置顶'}
+                    </button>
+                    <button type="button" className={actionClass} onClick={() => openEditNote(selectedNote)}>编辑</button>
+                    <button type="button" className={actionClass} onClick={() => deleteNote(selectedNote.id)}>删除</button>
+                  </div>
+                </header>
+                <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-[var(--text-secondary)]">{selectedNote.content}</p>
               </article>
-            ))
-          )}
+            </ReaderLayout>
+          ) : <ReaderEmpty text="暂无匹配的笔记。" />}
         </div>
       )}
+
+      {tab === 'history' && (selectedIssue ? (
+        <ReaderLayout label="历史问题结果" results={closedIssues.map((issue) => ({
+          id: issue.id, title: issue.title, scope: [issue.project, issue.category].join(' · '),
+          summary: issue.correctiveAction || issue.rootCause,
+        }))} activeId={selectedIssue.id} onSelect={setSelectedIssueId}>
+          <article key={selectedIssue.id} className="workbench-card min-w-0 p-5 sm:p-7 space-y-4">
+            <p className="text-xs text-[var(--text-muted)]">
+              {selectedIssue.project} · {selectedIssue.category} · 关闭于 {selectedIssue.doneDate ?? selectedIssue.updatedAt.slice(0, 10)}
+            </p>
+            <h2 className="text-lg font-semibold text-[var(--text-primary)]">{selectedIssue.title}</h2>
+            {selectedIssue.correctiveAction && <p className="rounded-lg bg-[var(--accent-soft)] p-4 text-sm"><strong>整改 </strong>{selectedIssue.correctiveAction}</p>}
+            {selectedIssue.rootCause && <p className="text-sm"><strong>根因 </strong>{selectedIssue.rootCause}</p>}
+            {selectedIssue.verificationEvidence && <details className="border-t border-[var(--border-hairline)] pt-3">
+              <summary className="cursor-pointer text-sm font-medium">验证依据</summary>
+              <p className="mt-2 whitespace-pre-wrap text-sm text-[var(--text-secondary)]">{selectedIssue.verificationEvidence}</p>
+            </details>}
+            <button type="button" className={actionClass} onClick={() => selectItem(selectedIssue.id)}>查看问题 {selectedIssue.id}</button>
+          </article>
+        </ReaderLayout>
+      ) : <ReaderEmpty text="暂无匹配的历史问题。" />)}
+    </div>
+  );
+}
+
+const actionClass = 'inline-flex items-center gap-1 rounded-md border border-[var(--border-control)] px-2.5 py-1.5 text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]';
+
+function ReaderEmpty({ text }: { text: string }) {
+  return <p className="workbench-card py-10 text-center text-sm text-[var(--text-muted)]">{text}</p>;
+}
+
+interface ReaderResult {
+  id: string;
+  title: string;
+  scope: string;
+  summary?: string;
+}
+
+function ReaderLayout({ label, results, activeId, onSelect, children }: {
+  label: string;
+  results: ReaderResult[];
+  activeId: string;
+  onSelect: (id: string) => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="grid items-start gap-4 md:grid-cols-[minmax(12rem,17rem)_minmax(0,1fr)]">
+      <nav aria-label={label} className="workbench-card max-h-56 overflow-y-auto p-1.5 md:max-h-[65vh]">
+        {results.map((result) => (
+          <button key={result.id} type="button" aria-current={result.id === activeId}
+            onClick={() => onSelect(result.id)}
+            className={`block w-full rounded-md px-3 py-2.5 text-left ${result.id === activeId ? 'bg-[var(--accent-soft)]' : 'hover:bg-[var(--bg-hover)]'}`}>
+            <span className="block text-sm font-medium text-[var(--text-primary)]">{result.title}</span>
+            <span className="block text-xs text-[var(--text-muted)]">{result.scope}</span>
+            {result.summary && <span className="mt-1 line-clamp-2 text-xs text-[var(--text-secondary)]">{result.summary}</span>}
+          </button>
+        ))}
+      </nav>
+      {children}
     </div>
   );
 }

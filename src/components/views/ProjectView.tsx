@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Edit3, Plus, Save, Settings2 } from 'lucide-react';
+import { computeVModelStageStats } from '../../engines/workspaceConfigEngine';
+import React, { useMemo, useState } from 'react';
+import { Plus, Settings2 } from 'lucide-react';
 import { formatDateISO } from '../../data/demoSeed';
 import { countDownstreamDependents } from '../../engines/priorityScorer';
 import { buildProjectOnePager } from '../../engines/projectSummary';
@@ -15,10 +16,11 @@ import type { ProjectColorKey, ProjectPhase, WorkItemKind } from '../../types/sc
 import { ProjectMark } from '../common/ProjectMark';
 import { WorkItemRow } from '../common/WorkItemRow';
 import { EcrSandboxPanel } from '../project/EcrSandboxPanel';
+import { ProjectOverview } from '../project/ProjectOverview';
 import { ProjectManagerModal } from '../project/ProjectManagerModal';
 import { PrototypeExperimentPanel } from '../project/PrototypeExperimentPanel';
-import { VModelStageWorkspace } from '../project/VModelStageWorkspace';
-import { VModelSvgDiagram } from '../project/VModelSvgDiagram';
+
+import { GateWorkspace } from '../project/GateWorkspace';
 
 type ProjectSubTab = 'onepager' | 'items' | 'vmodel' | 'ecr_proto';
 
@@ -48,9 +50,7 @@ export function ProjectView() {
   );
 
   const [subTab, setSubTab] = useState<ProjectSubTab>('onepager');
-  const [selectedVmStageId, setSelectedVmStageId] = useState<string>(
-    vmodelStages[0]?.id ?? 'req'
-  );
+  const [stageByProject, setStageByProject] = useState<Record<string,string>>({});
   const [managerOpen, setManagerOpen] = useState(false);
 
   // Quick Create Project
@@ -62,20 +62,9 @@ export function ProjectView() {
     pickNextProjectColor(data.projects)
   );
 
-  // One-pager manual override editing
-  const [editingOverride, setEditingOverride] = useState(false);
-  const [goalDraft, setGoalDraft] = useState('');
-  const [topDraft, setTopDraft] = useState('');
-
   // Items filter
   const [kindFilter, setKindFilter] = useState<'ALL' | WorkItemKind>('ALL');
   const [statusFilter, setStatusFilter] = useState<'ACTIVE' | 'ALL' | 'DONE'>('ACTIVE');
-
-  useEffect(() => {
-    if (!vmodelStages.some((s) => s.id === selectedVmStageId) && vmodelStages[0]) {
-      setSelectedVmStageId(vmodelStages[0].id);
-    }
-  }, [vmodelStages, selectedVmStageId]);
 
   const activeProj = useMemo(
     () =>
@@ -84,15 +73,29 @@ export function ProjectView() {
     [data.projects, data.settings.activeProject]
   );
 
+  const vmMap = data.vmProjects[activeProj?.name] ?? {};
+  const selectedVmStageId = vmodelStages.find(stage => stage.id === stageByProject[activeProj?.id])?.id ??
+    vmodelStages.find(stage => {
+      const stats = computeVModelStageStats(vmMap[stage.id] ?? []);
+      return stats.resolved < stats.total;
+    })?.id ?? vmodelStages[0]?.id ?? 'req';
+  const setSelectedVmStageId = (id: string) =>
+    setStageByProject(prev => ({ ...prev, [activeProj.id]: id }));
+  React.useEffect(() => {
+    if (activeProj && stageByProject[activeProj.id] !== selectedVmStageId) {
+      setStageByProject(prev => ({...prev, [activeProj.id]: selectedVmStageId}));
+    }
+  }, [activeProj, stageByProject, selectedVmStageId]);
+
+  const todayStr = todayDate || formatDateISO(new Date());
   const onePager = useMemo(
     () =>
       activeProj
-        ? buildProjectOnePager(activeProj, data.workItems, data.decisions)
+        ? buildProjectOnePager(activeProj, data.workItems, data.decisions, new Date(`${todayStr}T12:00:00`))
         : null,
-    [activeProj, data.workItems, data.decisions]
+    [activeProj, data.workItems, data.decisions, todayStr]
   );
 
-  const todayStr = todayDate || formatDateISO(new Date());
   const todayFocusIds = data.dailyPlans[todayStr]?.focusIds ?? [];
 
   if (!activeProj || !onePager) return null;
@@ -116,7 +119,7 @@ export function ProjectView() {
     return true;
   });
 
-  const vmMap = data.vmProjects[activeProj.name] ?? {};
+
 
   const handleCreateProject = (e: React.FormEvent) => {
     e.preventDefault();
@@ -134,19 +137,34 @@ export function ProjectView() {
     showNotice(`已新建项目 ${trimmed}`);
   };
 
-  const handleStartOverrideEdit = () => {
-    setGoalDraft(activeProj.manualGoalOverride ?? activeProj.goal);
-    setTopDraft(activeProj.manualTopPriorityOverride ?? '');
-    setEditingOverride(true);
-  };
+  const openOverviewGate = (stageId?: string, checkItemId?: string, setMilestone = false) => {
+    if (stageId && vmodelStages.some((stage) => stage.id === stageId)) {
+      setSelectedVmStageId(stageId);
+    }
+    setSubTab('vmodel');
 
-  const handleSaveOverride = () => {
-    updateProject(activeProj.name, {
-      manualGoalOverride: goalDraft.trim() || undefined,
-      manualTopPriorityOverride: topDraft.trim() || undefined,
+    const focusCheckItem = () => {
+      const row = checkItemId && document.querySelector<HTMLElement>(
+        `.gate-current [data-vmodel-check-id="${CSS.escape(checkItemId)}"]`
+      );
+      if (!row) return false;
+      row.scrollIntoView({ block: 'nearest' });
+      row.focus({ preventScroll: true });
+      return true;
+    };
+
+    requestAnimationFrame(() => {
+      if (setMilestone) {
+        const add = document.querySelector<HTMLButtonElement>('.gate-current [data-add-milestone]');
+        const details = add?.closest('details');
+        if (details) details.open = true;
+        add?.click();
+        add?.scrollIntoView({ block: 'nearest' });
+      } else if (checkItemId && !focusCheckItem()) {
+        document.querySelector<HTMLButtonElement>('.gate-current [data-vmodel-all]')?.click();
+        requestAnimationFrame(focusCheckItem);
+      }
     });
-    setEditingOverride(false);
-    showNotice('已更新项目一页纸手工摘要');
   };
 
   return (
@@ -155,33 +173,16 @@ export function ProjectView() {
       <header className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-1.5">
-            {data.projects.map((p) => {
-              const isCurrent = p.name === activeProj.name;
-              const pColorKey = getProjectColorKey(p.name, data.projects);
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => setActiveProject(p.name)}
-                  className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors whitespace-nowrap ${
-                    isCurrent
-                      ? 'bg-[var(--accent-solid)] text-[var(--on-accent)] shadow-xs'
-                      : 'border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  <ProjectMark colorKey={pColorKey} inverted={isCurrent} />
-                  <span>{p.name}</span>
-                </button>
-              );
-            })}
-
+            <select aria-label="选择项目" className="workbench-select workbench-select-auto font-semibold max-w-[200px]" value={activeProj.name} onChange={e=>setActiveProject(e.target.value)}>
+              {data.projects.map(p=><option key={p.id}>{p.name}</option>)}
+            </select>
             <button
               type="button"
               onClick={() => {
                 setNewProjColor(pickNextProjectColor(data.projects));
                 setNewProjOpen((v) => !v);
               }}
-              className="inline-flex items-center gap-1 rounded-lg border border-dashed border-[var(--border-control)] px-3 py-1.5 text-xs text-[var(--text-muted)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)] whitespace-nowrap"
+              className="inline-flex items-center gap-1 rounded-md px-3 py-1.5 text-xs text-[var(--text-muted)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)] whitespace-nowrap"
             >
               <Plus className="h-3.5 w-3.5" />
               新建项目
@@ -190,7 +191,7 @@ export function ProjectView() {
             <button
               type="button"
               onClick={() => setManagerOpen(true)}
-              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] whitespace-nowrap"
+              className="inline-flex items-center gap-1 rounded-md px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] whitespace-nowrap"
             >
               <Settings2 className="h-3.5 w-3.5" />
               管理当前项目
@@ -282,7 +283,7 @@ export function ProjectView() {
         {/* 4 Sub-tabs */}
         <div
           role="tablist"
-          className="flex items-center gap-1 rounded-lg bg-[var(--bg-subtle)] p-1 w-fit max-w-full overflow-x-auto"
+          className="flex items-center gap-4 border-b border-[var(--border-hairline)] overflow-x-auto"
         >
           {(
             [
@@ -298,10 +299,10 @@ export function ProjectView() {
               type="button"
               aria-selected={subTab === t.id}
               onClick={() => setSubTab(t.id)}
-              className={`rounded-md px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+              className={`border-b-2 px-1 py-2 text-sm font-medium transition-colors whitespace-nowrap ${
                 subTab === t.id
-                  ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  ? 'border-[var(--accent)] text-[var(--accent)]'
+                  : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
               }`}
             >
               {t.label}
@@ -310,236 +311,34 @@ export function ProjectView() {
         </div>
       </header>
 
-      {/* SUBTAB 1: Project One-Pager */}
-      {subTab === 'onepager' && (
-        <div className="workbench-card p-6 space-y-6">
-          <div className="flex items-start justify-between gap-4 border-b border-[var(--border-hairline)] pb-4">
-            <div className="flex items-start gap-3">
-              <ProjectMark colorKey={activeProjColorKey} size="lg" className="mt-1.5" />
-              <div>
-                <div className="text-xs text-[var(--text-muted)]">
-                  项目一页纸 · 自动聚合实时状态
-                </div>
-                <h1 className="mt-1 text-xl font-semibold text-[var(--text-primary)]">
-                  {activeProj.name} · {activeProj.phase} 阶段
-                </h1>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={editingOverride ? handleSaveOverride : handleStartOverrideEdit}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-control)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] whitespace-nowrap"
-            >
-              {editingOverride ? (
-                <>
-                  <Save className="h-3.5 w-3.5 text-[var(--accent)]" />
-                  保存覆盖
-                </>
-              ) : (
-                <>
-                  <Edit3 className="h-3.5 w-3.5" />
-                  手工微调
-                </>
-              )}
-            </button>
-          </div>
-
-          {editingOverride && (
-            <div className="rounded-lg border border-[var(--accent)]/30 bg-[var(--accent-soft)] p-4 space-y-3 text-xs">
-              <label className="block">
-                <span className="block text-[var(--text-secondary)] mb-1">
-                  当前目标（留空恢复自动）
-                </span>
-                <input
-                  type="text"
-                  value={goalDraft}
-                  onChange={(e) => setGoalDraft(e.target.value)}
-                  className="workbench-input"
-                />
-              </label>
-              <label className="block">
-                <span className="block text-[var(--text-secondary)] mb-1">
-                  当前最重要 Top 1（留空自动取评分最高项）
-                </span>
-                <input
-                  type="text"
-                  value={topDraft}
-                  onChange={(e) => setTopDraft(e.target.value)}
-                  placeholder="手工覆盖当前头号关注点…"
-                  className="workbench-input"
-                />
-              </label>
-            </div>
-          )}
-
-          {/* Row 1: Phase / Goal / Next Milestone */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div>
-              <div className="text-xs text-[var(--text-muted)] mb-1">当前目标</div>
-              <p className="text-sm leading-relaxed text-[var(--text-primary)]">
-                {onePager.effectiveGoal}
-              </p>
-            </div>
-
-            <div>
-              <div className="text-xs text-[var(--text-muted)] mb-1">
-                下一关键节点与倒计时
-              </div>
-              {onePager.nextMilestone ? (
-                <div>
-                  <div className="text-sm font-medium text-[var(--text-primary)]">
-                    {onePager.nextMilestone.milestone.name}
-                  </div>
-                  <div
-                    className={`mt-1 text-xs font-mono-num ${
-                      onePager.nextMilestone.daysLeft < 0
-                        ? 'font-semibold text-[var(--sem-red-text)]'
-                        : onePager.nextMilestone.daysLeft <= 7
-                        ? 'font-semibold text-[var(--sem-amber-text)]'
-                        : 'text-[var(--text-muted)]'
-                    }`}
-                  >
-                    {onePager.nextMilestone.milestone.date} ·{' '}
-                    {onePager.nextMilestone.daysLeft < 0
-                      ? `已逾期 ${Math.abs(onePager.nextMilestone.daysLeft)} 天`
-                      : onePager.nextMilestone.daysLeft === 0
-                      ? '就在今天'
-                      : `剩余 ${onePager.nextMilestone.daysLeft} 天`}
-                  </div>
-                </div>
-              ) : (
-                <p className="text-xs text-[var(--text-muted)]">
-                  尚未设定里程碑，可在「V 模型门禁」中添加。
-                </p>
-              )}
-            </div>
-
-            <div>
-              <div className="text-xs text-[var(--text-muted)] mb-1">
-                当前最重要（Top 1）
-              </div>
-              <button
-                type="button"
-                disabled={!onePager.topPriorityItem}
-                onClick={() =>
-                  onePager.topPriorityItem && selectItem(onePager.topPriorityItem.id)
-                }
-                className="text-left text-sm font-medium text-[var(--accent)] hover:underline disabled:text-[var(--text-muted)] disabled:no-underline"
-              >
-                {onePager.topPriorityText}
-              </button>
-              <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                最紧迫下一步：{onePager.urgentNextStep}
-              </p>
-            </div>
-          </div>
-
-          {/* Row 2: High Risk & Waiting */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 border-t border-[var(--border-hairline)] pt-5">
-            <div className="space-y-2">
-              <div className="text-xs font-semibold text-[var(--text-secondary)]">
-                主要高风险（{onePager.highRiskItems.length}）
-              </div>
-              {onePager.highRiskItems.length === 0 ? (
-                <p className="text-xs text-[var(--text-muted)]">当前无高风险未闭环项。</p>
-              ) : (
-                <div className="space-y-1.5">
-                  {onePager.highRiskItems.map((it) => (
-                    <button
-                      key={it.id}
-                      type="button"
-                      onClick={() => selectItem(it.id)}
-                      className="flex w-full items-baseline justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs hover:bg-[var(--bg-hover)]"
-                    >
-                      <span className="truncate font-medium text-[var(--text-primary)]">
-                        {it.title}
-                      </span>
-                      <span className="shrink-0 font-mono-num flex items-center gap-1">
-                        <span
-                          className={
-                            it.priority === 'P0'
-                              ? 'font-semibold text-[var(--sem-red-text)]'
-                              : it.priority === 'P1'
-                              ? 'font-medium text-[var(--sem-amber-text)]'
-                              : 'text-[var(--text-muted)]'
-                          }
-                        >
-                          {it.priority}
-                        </span>
-                        <span className="text-[var(--text-muted)]">·</span>
-                        <span
-                          className={
-                            it.risk === 'Critical'
-                              ? 'font-semibold text-[var(--sem-red-text)]'
-                              : it.risk === 'High'
-                              ? 'font-medium text-[var(--sem-amber-text)]'
-                              : 'text-[var(--text-muted)]'
-                          }
-                        >
-                          {it.risk}
-                        </span>
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="space-y-2">
-              <div className="text-xs font-semibold text-[var(--text-secondary)]">
-                正在等待的外部反馈（{onePager.waitingItems.length}）
-              </div>
-              {onePager.waitingItems.length === 0 ? (
-                <p className="text-xs text-[var(--text-muted)]">无外部等待项。</p>
-              ) : (
-                <div className="space-y-1.5">
-                  {onePager.waitingItems.map((it) => (
-                    <button
-                      key={it.id}
-                      type="button"
-                      onClick={() => selectItem(it.id)}
-                      className="flex w-full items-baseline justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs hover:bg-[var(--bg-hover)]"
-                    >
-                      <span className="truncate text-[var(--text-primary)]">{it.title}</span>
-                      <span
-                        className={`shrink-0 ${
-                          it.followUpDate && it.followUpDate <= todayStr
-                            ? 'font-medium text-[var(--sem-amber-text)]'
-                            : 'text-[var(--sem-purple-text)]'
-                        }`}
-                      >
-                        {it.waitingOn || it.commitment?.counterparty}
-                        {it.followUpDate ? ` · ${it.followUpDate.slice(5)}` : ''}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Row 3: Recent 3 Engineering Decisions */}
-          <div className="border-t border-[var(--border-hairline)] pt-5 space-y-2">
-            <div className="text-xs font-semibold text-[var(--text-secondary)]">
-              最近 3 条工程决策（EDR）
-            </div>
-            {onePager.recentDecisions.length === 0 ? (
-              <p className="text-xs text-[var(--text-muted)]">该项目暂无工程决策记录。</p>
-            ) : (
-              <div className="divide-y divide-[var(--border-hairline)]">
-                {onePager.recentDecisions.map((dec) => (
-                  <div key={dec.id} className="py-2.5 text-xs space-y-0.5">
-                    <div className="font-medium text-[var(--text-primary)]">
-                      {dec.title}
-                    </div>
-                    <p className="text-[var(--text-secondary)]">{dec.finalDecision}</p>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+      <ProjectOverview
+        key={activeProj.id}
+        summary={onePager}
+        today={todayStr}
+        visible={subTab === 'onepager'}
+        onOpenMilestone={openOverviewGate}
+        onSetMilestone={() => openOverviewGate(undefined, undefined, true)}
+        getSourceAction={(item) => {
+          const source = item.sourceLink;
+          if (!source) return;
+          if (
+            source.type === 'vmodel' &&
+            source.project === activeProj.name &&
+            vmodelStages.some((stage) => stage.id === source.stageId) &&
+            vmMap[source.stageId]?.some((check) => check.id === source.checkItemId)
+          ) {
+            return { label: '打开门禁', open: () => openOverviewGate(source.stageId, source.checkItemId) };
+          }
+          if (source.type === 'ecr_sandbox' && source.project === activeProj.name) {
+            return { label: '打开变更流程', open: () => setSubTab('ecr_proto') };
+          }
+          if (source.type === 'ecr_drawer' && data.workItems.some(
+            (parent) => parent.id === source.parentItemId && parent.project === activeProj.name && !parent.archived
+          )) {
+            return { label: '打开变更来源', open: () => selectItem(source.parentItemId) };
+          }
+        }}
+      />
 
       {/* SUBTAB 2: Tasks & Issues Pool */}
       {subTab === 'items' && (
@@ -623,7 +422,7 @@ export function ProjectView() {
                   });
                   selectItem(it.id);
                 }}
-                className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)] whitespace-nowrap"
+                className="inline-flex items-center gap-1 rounded-md px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)] whitespace-nowrap"
               >
                 <Plus className="h-3.5 w-3.5" />
                 新建问题
@@ -659,25 +458,9 @@ export function ProjectView() {
 
       {/* SUBTAB 3: Graphical Twin-Wing V-Model & Stage Workspace */}
       {subTab === 'vmodel' && (
-        <div className="space-y-4">
-          <VModelSvgDiagram
-            stages={vmodelStages}
-            vmMap={vmMap}
-            selectedStageId={selectedVmStageId}
-            onSelectStage={setSelectedVmStageId}
-            milestones={activeProj.milestones}
-            activeWorkItems={projectActiveItems}
-            todayDate={todayStr}
-            milestoneWarnDays={data.settings.milestoneWarnDays}
-          />
-          <VModelStageWorkspace
-            project={activeProj}
-            stages={vmodelStages}
-            selectedStageId={selectedVmStageId}
-            vmMap={vmMap}
-            projectActiveItems={projectActiveItems}
-          />
-        </div>
+        <GateWorkspace key={activeProj.id} project={activeProj} stages={vmodelStages}
+          selectedStageId={selectedVmStageId} onSelectStage={setSelectedVmStageId}
+          vmMap={vmMap} projectActiveItems={projectActiveItems} />
       )}
 
       {/* SUBTAB 4: Dynamic ECR Sandbox + Prototypes & Experiments */}

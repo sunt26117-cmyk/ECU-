@@ -1,5 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { FileText, Image as ImageIcon, Moon, Plus, Search, X } from 'lucide-react';
+import {
+  ChevronDown,
+  FileText,
+  Image as ImageIcon,
+  MoreHorizontal,
+  Moon,
+  Plus,
+  Search,
+  X,
+} from 'lucide-react';
 import { parseQuickCaptureInput } from '../../engines/reminderEngine';
 import { getProjectColorKey } from '../../engines/workspaceConfigEngine';
 import { fileToDataUrl, storeBrowserFile } from '../../storage/idbFiles';
@@ -23,25 +32,48 @@ const KIND_LABELS: Record<WorkItemKind, string> = {
   issue: '问题',
 };
 
-export function QuickCaptureBar({
-  projectFilter,
-  isEveningWindow,
-}: QuickCaptureBarProps) {
+export function QuickCaptureBar({ projectFilter, isEveningWindow }: QuickCaptureBarProps) {
   const {
     data,
     quickCaptureTrigger,
     createWorkItem,
-    setCommandPaletteOpen,
     setEveningReviewOpen,
     setMeetingModalOpen,
     showNotice,
+    todayDate,
+    toggleFocusForDate,
   } = useWorkspace();
 
   const quickInputRef = useRef<HTMLInputElement | null>(null);
+  const optionsRef = useRef<HTMLDivElement | null>(null);
+  const moreRef = useRef<HTMLDivElement | null>(null);
   const [quickInput, setQuickInput] = useState('');
   const [captureKind, setCaptureKind] = useState<WorkItemKind>('quickMemo');
   const [selectedProj, setSelectedProj] = useState<string>('');
   const [pastedImages, setPastedImages] = useState<PastedPreview[]>([]);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+
+  useEffect(() => {
+    if (!optionsOpen && !moreOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (!optionsRef.current?.contains(target)) setOptionsOpen(false);
+      if (!moreRef.current?.contains(target)) setMoreOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOptionsOpen(false);
+        setMoreOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [optionsOpen, moreOpen]);
 
   useEffect(() => {
     if (quickCaptureTrigger > 0) {
@@ -50,16 +82,15 @@ export function QuickCaptureBar({
     }
   }, [quickCaptureTrigger]);
 
+  const previousFilter = useRef<string | undefined>(undefined);
   // Sync default target project with active filter or activeProject
   useEffect(() => {
-    if (projectFilter !== 'ALL') {
+    if (projectFilter !== 'ALL' && previousFilter.current !== projectFilter) {
       setSelectedProj(projectFilter);
-    } else if (
-      !selectedProj ||
-      !data.projects.some((p) => p.name === selectedProj)
-    ) {
+    } else if (!selectedProj || !data.projects.some((p) => p.name === selectedProj)) {
       setSelectedProj(data.settings.activeProject || data.projects[0]?.name || 'E68');
     }
+    previousFilter.current = projectFilter;
   }, [projectFilter, data.projects, data.settings.activeProject, selectedProj]);
 
   const parsedInline = useMemo(() => parseQuickCaptureInput(quickInput), [quickInput]);
@@ -139,64 +170,86 @@ export function QuickCaptureBar({
     showNotice(
       parsedInline.timeLabel
         ? `已记下${KIND_LABELS[captureKind]}并设 ${parsedInline.timeLabel} 提醒：${created.title}`
-        : `已记下${KIND_LABELS[captureKind]}（${targetProject}）：${created.title}`
+        : `已记下${KIND_LABELS[captureKind]}（${targetProject}）：${created.title}`,
+      'info',
+      {
+        action: {
+          label: '设为重点',
+          onClick: () => toggleFocusForDate(todayDate, created.id, 'add'),
+        },
+      },
     );
+    quickInputRef.current?.focus();
   };
 
   const hasDraft = Boolean(quickInput.trim() || pastedImages.length > 0);
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2.5">
+      <div className="flex items-center gap-2">
         <form
           onSubmit={handleQuickSubmit}
-          className="workbench-card relative flex flex-1 min-w-[260px] flex-wrap sm:flex-nowrap items-center gap-2 px-3 py-1.5 focus-within:border-[var(--accent)] transition-colors"
+          className="workbench-card relative flex flex-1 min-w-0 items-center gap-2 px-3 py-1.5 focus-within:border-[var(--accent)] transition-colors"
         >
-          {/* Compact Inline Kind Switcher (visible on both mobile & desktop) */}
-          <div
-            role="radiogroup"
-            aria-label="快捷录入类型"
-            className="flex items-center rounded-md bg-[var(--bg-subtle)] p-0.5 shrink-0"
-          >
-            {(['quickMemo', 'task', 'issue'] as const).map((k) => (
-              <button
-                key={k}
-                type="button"
-                role="radio"
-                aria-checked={captureKind === k}
-                onClick={() => setCaptureKind(k)}
-                className={`rounded px-2 py-0.5 text-xs transition-colors whitespace-nowrap ${
-                  captureKind === k
-                    ? k === 'issue'
-                      ? 'bg-[var(--sem-red-soft)] text-[var(--sem-red-text)] font-medium'
-                      : 'bg-[var(--bg-surface)] text-[var(--text-primary)] font-medium shadow-xs'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {KIND_LABELS[k]}
-              </button>
-            ))}
-          </div>
-
-          {/* Target Project Selector */}
-          <div className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2 py-0.5 shrink-0">
-            <ProjectMark colorKey={targetProjColorKey} />
-            <select
-              aria-label="快捷录入目标项目"
-              value={targetProject}
-              onChange={(e) => setSelectedProj(e.target.value)}
-              className="bg-transparent text-xs font-medium text-[var(--text-secondary)] focus:outline-none cursor-pointer"
+          <div className="relative shrink-0" ref={optionsRef}>
+            <button
+              type="button"
+              aria-expanded={optionsOpen}
+              aria-haspopup="true"
+              onClick={() => setOptionsOpen((open) => !open)}
+              aria-label={`录入选项：${KIND_LABELS[captureKind]}，${targetProject}`}
+              className="inline-flex max-w-[112px] items-center gap-1 rounded-md px-1.5 py-1 text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
             >
-              {data.projects.map((p) => (
-                <option key={p.id} value={p.name}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
+              <ProjectMark colorKey={targetProjColorKey} />
+              <span className="truncate">{KIND_LABELS[captureKind]}</span>
+              <ChevronDown className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
+            </button>
+            {optionsOpen && (
+              <div
+                role="group"
+                aria-label="录入类型和项目"
+                className="absolute left-0 top-full z-30 mt-1 w-56 rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] p-3 shadow-lg"
+              >
+                <p className="mb-1.5 text-[11px] font-medium text-[var(--text-muted)]">类型</p>
+                <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="快捷录入类型">
+                  {(['quickMemo', 'task', 'issue'] as const).map((k) => (
+                    <button
+                      key={k}
+                      type="button"
+                      role="radio"
+                      aria-checked={captureKind === k}
+                      onClick={() => setCaptureKind(k)}
+                      className={`rounded-md px-2 py-1 text-xs ${captureKind === k ? 'bg-[var(--bg-active)] text-[var(--accent)] font-medium' : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'}`}
+                    >
+                      {KIND_LABELS[k]}
+                    </button>
+                  ))}
+                </div>
+                <label
+                  className="mt-3 block text-[11px] font-medium text-[var(--text-muted)]"
+                  htmlFor="quick-capture-project"
+                >
+                  项目
+                </label>
+                <select
+                  id="quick-capture-project"
+                  aria-label="快捷录入目标项目"
+                  value={targetProject}
+                  onChange={(e) => setSelectedProj(e.target.value)}
+                  className="mt-1 w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2 py-1.5 text-xs text-[var(--text-primary)]"
+                >
+                  {data.projects.map((p) => (
+                    <option key={p.id} value={p.name}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
 
-          <div className="flex basis-full sm:basis-auto sm:flex-1 min-w-0 items-center gap-2 border-t border-[var(--border-hairline)] pt-1.5 sm:border-t-0 sm:pt-0">
-            <Search className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] sm:hidden" />
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <Search className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
             <input
               ref={quickInputRef}
               type="text"
@@ -204,7 +257,7 @@ export function QuickCaptureBar({
               onChange={(e) => setQuickInput(e.target.value)}
               onPaste={handlePaste}
               aria-label="极速录入或搜索"
-              placeholder={`记一条${KIND_LABELS[captureKind]}，回车保存（支持 16:00 提醒 与 Ctrl+V 贴图）`}
+              placeholder="记一件事，回车保存"
               className="flex-1 min-w-0 bg-transparent py-1 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
             />
           </div>
@@ -224,40 +277,52 @@ export function QuickCaptureBar({
                 记下
               </button>
             </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setCommandPaletteOpen(true)}
-              title="全局搜索与快捷命令（Ctrl+K）"
-              className="hidden sm:inline-flex items-center rounded border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-1.5 py-0.5 text-xs font-mono-num text-[var(--text-muted)] hover:text-[var(--text-primary)] shrink-0"
-            >
-              Ctrl+K
-            </button>
-          )}
+          ) : null}
         </form>
 
-        {/* Compact Right Actions (Meeting + Time-Aware Evening Check) */}
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="relative shrink-0" ref={moreRef}>
           <button
             type="button"
-            onClick={() => setMeetingModalOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] px-3 py-2 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] whitespace-nowrap"
+            aria-label="更多操作"
+            aria-haspopup="menu"
+            aria-expanded={moreOpen}
+            onClick={() => setMoreOpen((open) => !open)}
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
           >
-            <FileText className="h-3.5 w-3.5" />
-            会议
+            <MoreHorizontal className="h-4 w-4" />
           </button>
-          <button
-            type="button"
-            onClick={() => setEveningReviewOpen(true)}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
-              isEveningWindow
-                ? 'border-[var(--accent)]/40 bg-[var(--bg-active)] text-[var(--accent)] hover:bg-[var(--accent-solid)] hover:text-[var(--on-accent)]'
-                : 'border-[var(--border-control)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
-            }`}
-          >
-            <Moon className="h-3.5 w-3.5" />
-            下班核查
-          </button>
+          {moreOpen && (
+            <div
+              role="menu"
+              aria-label="更多操作"
+              className="absolute right-0 top-full z-30 mt-1 w-44 rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] p-1 shadow-lg"
+            >
+              <button
+                role="menuitem"
+                type="button"
+                onClick={() => {
+                  setMoreOpen(false);
+                  setMeetingModalOpen(true);
+                }}
+                className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+              >
+                <FileText className="h-3.5 w-3.5" />
+                会议记录
+              </button>
+              <button
+                role="menuitem"
+                type="button"
+                onClick={() => {
+                  setMoreOpen(false);
+                  setEveningReviewOpen(true);
+                }}
+                className={`flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs hover:bg-[var(--bg-hover)] ${isEveningWindow ? 'text-[var(--accent)]' : 'text-[var(--text-secondary)]'}`}
+              >
+                <Moon className="h-3.5 w-3.5" />
+                下班核查
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -283,8 +348,7 @@ export function QuickCaptureBar({
               <>
                 <span aria-hidden="true">·</span>
                 <span className="inline-flex items-center gap-1 text-[var(--accent)]">
-                  <ImageIcon className="h-3 w-3" />
-                  含 {pastedImages.length} 张截图
+                  <ImageIcon className="h-3 w-3" />含 {pastedImages.length} 张截图
                 </span>
               </>
             )}
@@ -304,9 +368,7 @@ export function QuickCaptureBar({
                   <button
                     type="button"
                     onClick={() =>
-                      setPastedImages((prev) =>
-                        prev.filter((p) => p.meta.id !== img.meta.id)
-                      )
+                      setPastedImages((prev) => prev.filter((p) => p.meta.id !== img.meta.id))
                     }
                     aria-label={`移除截图 ${img.meta.name}`}
                     className="absolute right-0 top-0 rounded-bl bg-black/65 p-0.5 text-white opacity-90 hover:opacity-100"

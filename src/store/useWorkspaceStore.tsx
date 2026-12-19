@@ -57,6 +57,7 @@ import { createTabLockController, type TabLockController } from '../storage/tabL
 import {
   clearSampleDataPure,
   cycleVModelState,
+  sanitizeGuideRuns,
   deleteProjectWithStrategyPure,
   getVModelItemState,
   pickNextProjectColor,
@@ -81,6 +82,7 @@ import type {
   ReminderLevel,
   ReminderRepeat,
   SceneGuide,
+  GuideRun,
   VModelCheckItem,
   WorkItem,
   WorkItemKind,
@@ -129,7 +131,7 @@ function normalizeLoadedWorkspace(ws: WorkspaceData): WorkspaceData {
   const cleanedContacts = sanitizeLegacyContactPlaceholders(ws.contacts);
   const withContacts =
     cleanedContacts === ws.contacts ? ws : { ...ws, contacts: cleanedContacts };
-  return reconcileLegacyCompletedLinks(withContacts);
+  return reconcileLegacyCompletedLinks(sanitizeGuideRuns(withContacts));
 }
 
 interface WorkspaceContextValue {
@@ -213,7 +215,7 @@ interface WorkspaceContextValue {
     kind: Extract<WorkItemKind, 'task' | 'issue'>
   ) => WorkItem | null;
   addWorkItemLog: (itemId: string, text: string) => void;
-  toggleFocusForDate: (date: string, itemId: string) => void;
+  toggleFocusForDate: (date: string, itemId: string, mode?: 'toggle' | 'current' | 'add') => void;
   setFocusIdsForDate: (date: string, ids: string[]) => void;
   markEveningChecked: (date: string) => void;
   completionPrompt: CompletionPromptState | null;
@@ -263,6 +265,7 @@ interface WorkspaceContextValue {
   resetEcrConfigToDefault: () => void;
   clearSampleData: () => void;
   // Guides & Contacts
+  saveGuideRun: (run: GuideRun) => void;
   upsertSceneGuide: (guide: SceneGuide) => void;
   deleteSceneGuide: (id: string) => void;
   reorderSceneGuide: (id: string, direction: 'up' | 'down') => void;
@@ -775,7 +778,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     const urgentCount = firedReminders.filter(
       (f) => f.reminder.level === 'urgent'
     ).length;
-    const baseTitle = 'ECU 硬件工程工作台 V26';
+    const baseTitle = 'ECU 硬件工程工作台 V27';
     if (urgentCount === 0) {
       document.title = baseTitle;
       return;
@@ -1390,26 +1393,6 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     [commitData]
   );
 
-  const toggleFocusForDate = useCallback(
-    (date: string, itemId: string) => {
-      commitData((prev) => {
-        const plan = prev.dailyPlans[date] ?? { date, focusIds: [] };
-        const exists = plan.focusIds.includes(itemId);
-        const focusIds = exists
-          ? plan.focusIds.filter((x) => x !== itemId)
-          : [...plan.focusIds, itemId];
-        return {
-          ...prev,
-          dailyPlans: {
-            ...prev.dailyPlans,
-            [date]: { ...plan, focusIds },
-          },
-        };
-      }, true);
-    },
-    [commitData]
-  );
-
   const setFocusIdsForDate = useCallback(
     (date: string, ids: string[]) => {
       commitData((prev) => {
@@ -1424,6 +1407,43 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       }, true);
     },
     [commitData]
+  );
+
+  const toggleFocusForDate = useCallback(
+    (date: string, itemId: string, mode: 'toggle' | 'current' | 'add' = 'toggle') => {
+      const snapshot = dataRef.current;
+      const before = snapshot.dailyPlans[date]?.focusIds ?? [];
+      const active = new Map(snapshot.workItems.filter(w =>
+        !w.archived && w.status !== '已完成' && w.status !== '已关闭'
+      ).map(w => [w.id, w]));
+      if (!active.has(itemId)) return;
+      const exists = before.includes(itemId);
+      if (exists && mode === 'add') return;
+      const ids = before.filter(id => id !== itemId);
+      if (exists && mode === 'toggle') {
+        setFocusIdsForDate(date, ids);
+        return;
+      }
+      const visible = ids.filter(id => active.has(id));
+      const displaced = !exists && visible.length >= 3 ? active.get(visible[2]) : undefined;
+      if (displaced) ids.splice(ids.indexOf(displaced.id), 1, itemId);
+      else ids.push(itemId);
+      if (mode === 'current') {
+        ids.splice(ids.indexOf(itemId), 1);
+        ids.unshift(itemId);
+      }
+      setFocusIdsForDate(date, ids);
+      showNotice(displaced ? '「'+displaced.title+'」已移回全部事项' :
+        mode === 'current' ? '已设为当前重点' : '已加入今日重点', 'info', {
+        action: { label: '撤销', onClick: () => {
+          const latest = dataRef.current.dailyPlans[date]?.focusIds;
+          if (latest?.length === ids.length && latest.every((id,i) => id === ids[i])) {
+            setFocusIdsForDate(date, before);
+          } else showNotice('重点已更新，已保留最新安排');
+        } }
+      });
+    },
+    [setFocusIdsForDate, showNotice]
   );
 
   const markEveningChecked = useCallback(
@@ -2042,6 +2062,19 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   );
 
   // Guides & Contacts (with referential undo!)
+  const saveGuideRun = useCallback((run: GuideRun) => {
+    commitData((prev) => {
+      if (!prev.projects.some(p => p.id === run.projectId)) return prev;
+      const runs = prev.guideRuns ?? [];
+      const existing = runs.find(r => r.id === run.id);
+      if (existing && (existing.projectId !== run.projectId || existing.guideId !== run.guideId)) return prev;
+      return {
+        ...prev,
+        guideRuns: existing ? runs.map(r => r.id === run.id ? run : r) : [run, ...runs],
+      };
+    }, true);
+  }, [commitData]);
+
   const upsertSceneGuide = useCallback(
     (guide: SceneGuide) => {
       commitData((prev) => {
@@ -2737,6 +2770,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       updateCustomConfig,
       resetEcrConfigToDefault,
       clearSampleData,
+      saveGuideRun,
       upsertSceneGuide,
       deleteSceneGuide,
       reorderSceneGuide,
@@ -2834,6 +2868,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       updateCustomConfig,
       resetEcrConfigToDefault,
       clearSampleData,
+      saveGuideRun,
       upsertSceneGuide,
       deleteSceneGuide,
       reorderSceneGuide,

@@ -16,9 +16,11 @@ import { PendingKnowledgeInbox } from './PendingKnowledgeInbox';
 
 interface ExperienceTabPanelProps {
   searchQuery: string;
+  projectFilter?: string;
+  domainFilter?: string;
 }
 
-export function ExperienceTabPanel({ searchQuery }: ExperienceTabPanelProps) {
+export function ExperienceTabPanel({ searchQuery, projectFilter = '', domainFilter = '' }: ExperienceTabPanelProps) {
   const {
     data,
     pendingKnowledgeItems,
@@ -31,11 +33,13 @@ export function ExperienceTabPanel({ searchQuery }: ExperienceTabPanelProps) {
     deleteExperience,
     addCustomPrinciple,
     showNotice,
+    selectItem,
   } = useWorkspace();
 
   const [addingExp, setAddingExp] = useState(false);
   const [boundaryOpen, setBoundaryOpen] = useState(false);
-  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [showAllDetails, setShowAllDetails] = useState(false);
   const [sourceItemId, setSourceItemId] = useState<string | undefined>(undefined);
 
   const workCategories = useMemo(
@@ -84,36 +88,25 @@ export function ExperienceTabPanel({ searchQuery }: ExperienceTabPanelProps) {
 
   const filteredExperiences = useMemo(() => {
     return [...data.experiences]
-      .filter(
-        (e) =>
-          !q ||
-          e.title.toLowerCase().includes(q) ||
-          e.oneLiner.toLowerCase().includes(q) ||
-          e.project.toLowerCase().includes(q) ||
-          e.fact.toLowerCase().includes(q) ||
-          e.lesson.toLowerCase().includes(q) ||
-          e.applicableCondition.toLowerCase().includes(q)
+      .filter((experience) =>
+        (!projectFilter || experience.project === projectFilter) &&
+        (!domainFilter || experience.category === domainFilter) &&
+        (!q || [
+          experience.title, experience.oneLiner, experience.project, experience.category,
+          experience.fact, experience.action, experience.result, experience.lesson,
+          experience.applicableCondition, experience.sideEffects, experience.notApplicableWhen,
+        ].some((field) => field?.toLowerCase().includes(q)))
       )
       .sort((a, b) => {
         const starDiff = Number(Boolean(b.starred)) - Number(Boolean(a.starred));
         if (starDiff !== 0) return starDiff;
         return b.updatedAt.localeCompare(a.updatedAt);
       });
-  }, [data.experiences, q]);
+  }, [data.experiences, domainFilter, projectFilter, q]);
 
-  const allExpanded =
-    filteredExperiences.length > 0 &&
-    filteredExperiences.every((e) => Boolean(expandedIds[e.id]));
-
-  const handleToggleAll = () => {
-    if (allExpanded) {
-      setExpandedIds({});
-    } else {
-      const next: Record<string, boolean> = {};
-      for (const e of filteredExperiences) next[e.id] = true;
-      setExpandedIds(next);
-    }
-  };
+  const selectedExperience = filteredExperiences.find((experience) => experience.id === selectedId)
+    ?? filteredExperiences[0];
+  const readingRecords = showAllDetails ? filteredExperiences : selectedExperience ? [selectedExperience] : [];
 
   const resetForm = () => {
     setAddingExp(false);
@@ -150,7 +143,8 @@ export function ExperienceTabPanel({ searchQuery }: ExperienceTabPanelProps) {
     if (sourceItemId) {
       removePendingKnowledge(sourceItemId);
     }
-    setExpandedIds((prev) => ({ ...prev, [created.id]: true }));
+    setSelectedId(created.id);
+    setShowAllDetails(false);
     resetForm();
     showNotice('已按四步法沉淀带适用边界的工程经验');
   };
@@ -166,19 +160,20 @@ export function ExperienceTabPanel({ searchQuery }: ExperienceTabPanelProps) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <button
           type="button"
-          onClick={handleToggleAll}
+          onClick={() => setShowAllDetails((value) => !value)}
+          aria-pressed={showAllDetails}
           disabled={filteredExperiences.length === 0}
           className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] disabled:opacity-50"
         >
-          {allExpanded ? (
+          {showAllDetails ? (
             <>
               <ChevronsDownUp className="h-3.5 w-3.5" />
-              一键全部折叠
+              返回单条阅读
             </>
           ) : (
             <>
               <ChevronsUpDown className="h-3.5 w-3.5" />
-              一键全部展开
+              展开全部经验
             </>
           )}
         </button>
@@ -366,156 +361,88 @@ export function ExperienceTabPanel({ searchQuery }: ExperienceTabPanelProps) {
         </form>
       )}
 
-      {/* Default Collapsed 1-Line Summary List (Starred Classics Pinned on Top) */}
-      <div className="divide-y divide-[var(--border-hairline)] rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-        {filteredExperiences.length === 0 ? (
-          <div className="px-5 py-8 text-center text-xs text-[var(--text-muted)]">
-            暂无匹配的工程经验记录。
-          </div>
-        ) : (
-          filteredExperiences.map((exp) => {
-            const expanded = Boolean(expandedIds[exp.id]);
-            return (
-              <article key={exp.id} className="px-5 py-3.5">
-                <div className="flex items-start justify-between gap-3">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setExpandedIds((prev) => ({ ...prev, [exp.id]: !expanded }))
-                    }
-                    aria-expanded={expanded}
-                    className="flex flex-1 items-start gap-2.5 text-left min-w-0"
-                  >
-                    {expanded ? (
-                      <ChevronDown className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]" />
-                    ) : (
-                      <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-muted)]" />
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="truncate text-sm font-medium text-[var(--text-primary)]">
-                          {exp.oneLiner}
-                        </span>
-                        {exp.starred && (
-                          <span className="shrink-0 text-xs font-medium text-[var(--sem-amber-text)]">
-                            经典案例
-                          </span>
-                        )}
-                      </div>
-                      <div className="mt-0.5 truncate text-xs text-[var(--text-muted)]">
-                        {exp.project} · {exp.category} · {exp.title}
-                      </div>
-                    </div>
-                  </button>
+      {selectedExperience ? (
+        <div className="grid items-start gap-4 md:grid-cols-[minmax(12rem,17rem)_minmax(0,1fr)]">
+          <nav aria-label="工程经验结果" className="workbench-card max-h-56 overflow-y-auto p-1.5 md:max-h-[65vh]">
+            {filteredExperiences.map((exp) => (
+              <button key={exp.id} type="button" aria-current={exp.id === selectedExperience.id}
+                onClick={() => {
+                  setSelectedId(exp.id);
+                  setShowAllDetails(false);
+                }}
+                className={`block w-full rounded-md px-3 py-2.5 text-left ${exp.id === selectedExperience.id ? 'bg-[var(--accent-soft)]' : 'hover:bg-[var(--bg-hover)]'}`}>
+                <span className="flex items-center gap-1.5 text-sm font-medium text-[var(--text-primary)]">
+                  {exp.starred && <Star className="h-3.5 w-3.5 shrink-0 fill-current text-[var(--sem-amber-text)]" aria-label="经典案例" />}
+                  {exp.title}
+                </span>
+                <span className="block text-xs text-[var(--text-muted)]">{exp.project} · {exp.category}</span>
+                <span className="mt-1 line-clamp-2 text-xs text-[var(--text-secondary)]">{exp.oneLiner}</span>
+              </button>
+            ))}
+          </nav>
 
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => toggleExperienceStar(exp.id)}
-                      aria-label={exp.starred ? '取消经典案例星标' : '标星为经典案例'}
-                      title={exp.starred ? '取消经典案例置顶' : '标星置顶经典案例'}
-                      className={`rounded p-1 transition-colors ${
-                        exp.starred
-                          ? 'text-[var(--focus)]'
-                          : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                      }`}
-                    >
-                      <Star
-                        className={`h-3.5 w-3.5 ${exp.starred ? 'fill-current' : ''}`}
-                      />
+          <div className="min-w-0 space-y-4">
+            {readingRecords.map((exp) => (
+              <article key={exp.id} className="workbench-card space-y-5 p-5 sm:p-7">
+                <header className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <p className="text-xs text-[var(--text-muted)]">{exp.project} · {exp.category}</p>
+                    <h2 className="mt-1 text-lg font-semibold text-[var(--text-primary)]">{exp.title}</h2>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button type="button" onClick={() => toggleExperienceStar(exp.id)}
+                      aria-pressed={Boolean(exp.starred)}
+                      className="inline-flex items-center gap-1 rounded-md border border-[var(--border-control)] px-2.5 py-1.5 text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]">
+                      <Star className={`h-3.5 w-3.5 ${exp.starred ? 'fill-current text-[var(--sem-amber-text)]' : ''}`} />
+                      {exp.starred ? '取消星标' : '标为经典'}
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        addCustomPrinciple(exp.title, exp.oneLiner, true);
-                        showNotice('已提炼为个人准则并加入首页轮播');
-                      }}
-                      className="inline-flex items-center gap-1 rounded-md border border-[var(--border-hairline)] px-2.5 py-1 text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] whitespace-nowrap"
-                    >
-                      <Sparkles className="h-3 w-3 text-[var(--accent)]" />
-                      提炼准则
+                    <button type="button" onClick={() => {
+                      addCustomPrinciple(exp.title, exp.oneLiner, true);
+                      showNotice('已提炼为个人准则并加入首页轮播');
+                    }} className="inline-flex items-center gap-1 rounded-md border border-[var(--border-control)] px-2.5 py-1.5 text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]">
+                      <Sparkles className="h-3.5 w-3.5 text-[var(--accent)]" /> 提炼准则
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => deleteExperience(exp.id)}
-                      aria-label={`删除经验 ${exp.title}`}
-                      className="p-1 text-[var(--text-muted)] hover:text-[var(--sem-red-text)]"
-                    >
+                    <button type="button" onClick={() => deleteExperience(exp.id)} aria-label={`删除经验 ${exp.title}`}
+                      className="rounded-md border border-[var(--border-control)] px-2.5 py-1.5 text-[var(--text-muted)] hover:text-[var(--sem-red-text)]">
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
+                </header>
+
+                <div className="rounded-lg bg-[var(--accent-soft)] p-4">
+                  <h3 className="text-xs font-semibold text-[var(--accent)]">最有效动作</h3>
+                  <p className="mt-1 whitespace-pre-wrap text-base font-medium leading-relaxed">{exp.action || exp.oneLiner}</p>
                 </div>
+                <dl className="space-y-2 text-sm leading-relaxed">
+                  {exp.fact && <div><dt className="inline font-semibold">现象 </dt><dd className="inline text-[var(--text-secondary)]">{exp.fact}</dd></div>}
+                  <div><dt className="inline font-semibold">适用条件 </dt><dd className="inline text-[var(--text-secondary)]">{exp.applicableCondition || '未记录'}</dd></div>
+                  <div><dt className="inline font-semibold text-[var(--sem-amber-text)]">可能副作用 </dt><dd className="inline text-[var(--text-secondary)]">{exp.sideEffects || '未记录'}</dd></div>
+                </dl>
 
-                {expanded && (
-                  <div className="mt-4 pl-6 space-y-3 text-xs leading-relaxed">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div>
-                        <span className="font-semibold text-[var(--text-primary)]">
-                          1. 发生事实：
-                        </span>
-                        <span className="text-[var(--text-secondary)]">
-                          {exp.fact || '—'}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="font-semibold text-[var(--text-primary)]">
-                          2. 采取行动：
-                        </span>
-                        <span className="text-[var(--text-secondary)]">
-                          {exp.action || '—'}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="font-semibold text-[var(--text-primary)]">
-                          3. 产生后果：
-                        </span>
-                        <span className="text-[var(--text-secondary)]">
-                          {exp.result || '—'}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="font-semibold text-[var(--text-primary)]">
-                          4. 总结经验：
-                        </span>
-                        <span className="text-[var(--text-secondary)]">
-                          {exp.lesson || '—'}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3">
-                      <div>
-                        <div className="font-semibold text-[var(--text-primary)] mb-0.5">
-                          适用电路与工况
-                        </div>
-                        <div className="text-[var(--text-secondary)]">
-                          {exp.applicableCondition || '未限定'}
-                        </div>
-                      </div>
-                      <div>
-                        <div className="font-semibold text-[var(--sem-amber-text)] mb-0.5">
-                          可能副作用
-                        </div>
-                        <div className="text-[var(--text-secondary)]">
-                          {exp.sideEffects || '无明显副作用'}
-                        </div>
-                      </div>
-                      <div>
-                        <div className="font-semibold text-[var(--sem-red-text)] mb-0.5">
-                          不适用条件
-                        </div>
-                        <div className="text-[var(--text-secondary)]">
-                          {exp.notApplicableWhen || '—'}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )}
+                <details open={showAllDetails ? true : undefined} className="border-t border-[var(--border-hairline)] pt-3">
+                  <summary className="cursor-pointer text-sm font-medium">事实、尝试、结果与来源</summary>
+                  <dl className="mt-3 space-y-2 text-sm text-[var(--text-secondary)]">
+                    {([
+                      ['事实', exp.fact], ['尝试过程', exp.action], ['验证结果', exp.result],
+                      ['经验结论', exp.oneLiner], ['总结经验', exp.lesson], ['不适用场景', exp.notApplicableWhen],
+                    ] as const).map(([label, value]) => value && (
+                      <div key={label}><dt className="inline font-semibold text-[var(--text-primary)]">{label} </dt><dd className="inline whitespace-pre-wrap">{value}</dd></div>
+                    ))}
+                  </dl>
+                  {exp.sourceItemId && (
+                    <button type="button" onClick={() => selectItem(exp.sourceItemId!)}
+                      className="mt-3 rounded-md border border-[var(--border-control)] px-2.5 py-1.5 text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]">
+                      查看来源问题 {exp.sourceItemId}
+                    </button>
+                  )}
+                </details>
               </article>
-            );
-          })
-        )}
-      </div>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <p className="workbench-card px-5 py-8 text-center text-sm text-[var(--text-muted)]">暂无匹配的工程经验。</p>
+      )}
     </div>
   );
 }

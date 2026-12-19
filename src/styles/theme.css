@@ -1,8 +1,8 @@
 :root {
   color-scheme: light;
-  --font-size-aux: 12px;
-  --font-size-body: 13px;
-  --font-size-title: 14px;
+  --font-size-aux: 13px;
+  --font-size-body: 15px;
+  --font-size-title: 16px;
 
   /* Z-index elevation layers (toast strictly above modal) */
   --z-drawer: 40;
@@ -10,43 +10,44 @@
   --z-modal: 60;
   --z-toast: 70;
 
-  /* High-Contrast Dark Navigation Rail (V24 spatial anchor) */
-  --rail-bg: #0f172a;
-  --rail-bg-end: #1b263b;
-  --rail-border: #24324a;
-  --rail-hover: rgba(255, 255, 255, 0.09);
-  --rail-active: #2563eb;
-  --rail-text: #f8fafc;
-  --rail-text-muted: #cbd5e1;
-  --rail-text-subtle: #94a3b8;
-  --rail-accent: #93c5fd;
+  /* Navigation rail and its selected destination */
+  --rail-bg: #f4f7f8;
+  --rail-bg-end: #f1f5f6;
+  --rail-border: #e7ecee;
+  --rail-hover: rgba(29, 50, 61, 0.05);
+  --rail-active: #deeeec;
+  --rail-text: #1d323d;
+  --rail-text-muted: #465d6b;
+  --rail-text-subtle: #536679;
+  --rail-accent: #0a655f;
   --rail-badge-red: #dc2626;
-  --rail-badge-amber: #fcd34d;
-  --rail-badge-amber-fg: #1e293b;
+  --rail-badge-amber: #f4c35e;
+  --rail-badge-amber-fg: #3b2b0d;
 
-  /* Surfaces (L0 cool slate canvas -> L1 elevated white card -> L2 focus tint) */
-  --bg-canvas: #f1f4f9;
+  /* Continuous workspace and contextual surface tints */
+  --bg-canvas: #ffffff;
   --bg-surface: #ffffff;
-  --bg-subtle: #e9eef5;
-  --bg-hover: #e4eaf3;
-  --bg-active: #e0ebff;
-  --bg-focus-tint: #edf3ff;
+  --bg-subtle: #f4f7f8;
+  --bg-hover: #eef3f4;
+  --bg-active: #deeeec;
+  --bg-focus-tint: #edf7f5;
 
   /* Borders: hairline decorative dividers vs >= 3:1 control outlines */
-  --border-hairline: #dde3ee;
-  --border-strong: #c5cfdf;
-  --border-control: #6e7f96;
+  --border-hairline: #e7ecee;
+  --border-strong: #c6d1d6;
+  --border-control: #758892;
 
   /* Typography (all >= 4.5:1 across surface / canvas / subtle / hover / active) */
-  --text-primary: #0f172a;
-  --text-secondary: #3f4b5e;
-  --text-muted: #556275;
+  --text-primary: #1d323d;
+  --text-secondary: #405965;
+  --text-muted: #536679;
 
   /* Accent: text/link/focus vs solid filled controls */
-  --accent: #1d56d8;
-  --accent-hover: #1746b3;
-  --accent-soft: #eff6ff;
-  --accent-solid: #2563eb;
+  --accent: #106d66;
+  --accent-hover: #0a5953;
+  --accent-soft: #edf7f5;
+  --accent-solid: #106d66;
+  --accent-solid-hover: #0a5953;
   --on-accent: #ffffff;
 
   /* Semantic Red: overdue, urgent reminders, destructive & mandatory ECR */
@@ -76,9 +77,9 @@
   --sem-teal-soft: #f0fdfa;
 
   /* Focus star & completion dedicated tokens (separated from amber warning) */
-  --focus: #4f46e5;
-  --focus-soft: #eef2ff;
-  --done-solid: #15803d;
+  --focus: #106d66;
+  --focus-soft: #edf7f5;
+  --done-solid: #1e7547;
   --done-text: var(--sem-green-text);
 
   /*
@@ -103,38 +104,39 @@
 .dark {
   color-scheme: dark;
 
-  --rail-bg: #080d17;
-  --rail-bg-end: #0d1524;
-  --rail-border: #1e293b;
+  --rail-bg: #141f24;
+  --rail-bg-end: #121b20;
+  --rail-border: #29393f;
   --rail-hover: rgba(255, 255, 255, 0.07);
-  --rail-active: #2563eb;
-  --rail-text: #f1f5f9;
-  --rail-text-muted: #cbd5e1;
-  --rail-text-subtle: #94a3b8;
-  --rail-accent: #93c5fd;
+  --rail-active: #213e3b;
+  --rail-text: #eaf2f4;
+  --rail-text-muted: #bdcdd1;
+  --rail-text-subtle: #a0b4bb;
+  --rail-accent: #9be6d9;
   --rail-badge-red: #dc2626;
   --rail-badge-amber: #fcd34d;
   --rail-badge-amber-fg: #1e293b;
 
-  --bg-canvas: #0d1320;
-  --bg-surface: #151e30;
-  --bg-subtle: #1c273d;
-  --bg-hover: #23314c;
-  --bg-active: #1e3357;
-  --bg-focus-tint: #182744;
+  --bg-canvas: #19252b;
+  --bg-surface: #19252b;
+  --bg-subtle: #1e2c33;
+  --bg-hover: #24363d;
+  --bg-active: #243f3e;
+  --bg-focus-tint: #203936;
 
-  --border-hairline: #26344d;
-  --border-strong: #374868;
-  --border-control: #7386a3;
+  --border-hairline: #2d3e46;
+  --border-strong: #3b515b;
+  --border-control: #8096a1;
 
-  --text-primary: #f1f5f9;
-  --text-secondary: #bcc8d8;
-  --text-muted: #9aa9be;
+  --text-primary: #edf4f5;
+  --text-secondary: #c4d4d9;
+  --text-muted: #a8bec6;
 
-  --accent: #60a5fa;
-  --accent-hover: #93c5fd;
-  --accent-soft: rgba(59, 130, 246, 0.15);
-  --accent-solid: #2563eb;
+  --accent: #82d9cd;
+  --accent-hover: #a0ebdf;
+  --accent-soft: rgba(79, 190, 174, 0.15);
+  --accent-solid: #106d66;
+  --accent-solid-hover: #0a5953;
   --on-accent: #ffffff;
 
   --sem-red: #f87171;
@@ -158,9 +160,9 @@
   --sem-teal-text: #5eead4;
   --sem-teal-soft: rgba(20, 184, 166, 0.16);
 
-  --focus: #818cf8;
-  --focus-soft: rgba(99, 102, 241, 0.16);
-  --done-solid: #16a34a;
+  --focus: #82d9cd;
+  --focus-soft: rgba(79, 190, 174, 0.15);
+  --done-solid: #1e7547;
   --done-text: var(--sem-green-text);
 
   /* De-conflicted project identity colors (key names kept for persisted data compatibility) */
@@ -202,44 +204,48 @@ body,
   font-variant-numeric: tabular-nums;
 }
 
-/* 5-tier typography scale (min 12px) */
+/* Shared typography scale */
 .t-label {
-  font-size: 12px;
+  font-size: var(--font-size-aux);
   font-weight: 500;
   color: var(--text-muted);
 }
 
 .t-body {
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: var(--font-size-body);
+  line-height: 1.6;
 }
 
 .t-row-title {
-  font-size: 14px;
+  font-size: var(--font-size-body);
   font-weight: 500;
   line-height: 1.35;
 }
 
 .t-section {
-  font-size: 13px;
+  font-size: var(--font-size-title);
   font-weight: 600;
   color: var(--text-primary);
 }
 
 .t-page {
-  font-size: 20px;
+  font-size: clamp(24px, 2vw, 28px);
   font-weight: 600;
   letter-spacing: -0.01em;
 }
 
-.workbench-card {
-  background-color: var(--bg-surface);
-  border: 1px solid var(--border-hairline);
-  border-radius: 0.75rem;
+@layer components {
+  .workbench-card {
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-radius: 0.75rem;
+  }
 }
 
-.dark .workbench-card {
-  box-shadow: var(--shadow-card);
+.workbench-header button:focus-visible,
+.workbench-rail button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
 /* Inline underline-only field for compact metadata inside detail drawer */

@@ -236,7 +236,9 @@ export interface EngineeringDecision {
   title: string;
   project: string;
   domain: string; // e.g. 电源/MOS/CAN/EMC
+  version?: string;
   finalDecision: string;
+  decisiveEvidence?: string;
   alternativesRejected: string;
   rationaleAndApprovers: string;
   sourceItemId?: string;
@@ -261,6 +263,18 @@ export interface SceneGuide {
   isBuiltin?: boolean;
   updatedAt: string;
   rawLegacy?: Record<string, unknown>;
+}
+
+export interface GuideRun {
+  id: string;
+  projectId: string;
+  guideId: string;
+  snapshot: SceneGuide;
+  steps: { id: string; text: string; done: boolean }[];
+  activeIndex: number;
+  startedAt: string;
+  updatedAt: string;
+  completedAt?: string;
 }
 
 export interface CollabContact {
@@ -296,6 +310,7 @@ export interface ProjectProfile {
 }
 
 export interface VModelCheckItem {
+  waiverRecord?: { basis: string; approver: string; date: string };
   id: string;
   text: string;
   done: boolean;
@@ -457,6 +472,7 @@ export interface WorkspaceData {
   experiences: ExperienceRecord[];
   decisions: EngineeringDecision[];
   sceneGuides: SceneGuide[];
+  guideRuns?: GuideRun[];
   contacts: CollabContact[];
   projects: ProjectProfile[];
   vmProjects: Record<string, Record<string, VModelCheckItem[]>>; // project -> stageId -> items

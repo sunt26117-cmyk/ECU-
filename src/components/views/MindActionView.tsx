@@ -9,6 +9,8 @@ import {
 } from 'lucide-react';
 import {
   HW_GROUP_LABELS,
+  isPersonalRecommendation,
+  isRetiredRecommendation,
   PRINCIPLE_SECTIONS,
   TRAINING_GROUP_LABELS,
 } from '../../data/principlesSeed';
@@ -18,6 +20,12 @@ import { LibraryHeader } from '../layout/LibraryHeader';
 
 type MindMode = 'calm' | 'quick' | 'deep';
 type DeepTool = 'wizard7' | 'decision' | 'comm';
+
+const INSERTION_ACTION = '先确认交期和会被挤掉的任务';
+const INSERTION_SCRIPT = '如果今天先完成这项，E68 复测将顺延到明天，请确认优先顺序。';
+const INSERTION_SCOPE = '新任务会影响已有交付时适用。涉及送样等固定节点时，记录确认人和调整后的日期。';
+const INSERTION_ENTRY = { id: 'urgent_request', label: '被临时插单', subtitle: INSERTION_ACTION };
+const methodActionClass = 'inline-flex items-center gap-1 rounded-md border border-[var(--border-control)] px-2.5 py-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]';
 
 const WIZARD_7_QUESTIONS = [
   { key: 'problem', label: '1/7 · 现在真正需要解决的核心问题是什么？', placeholder: '用一句事实描述，去掉情绪和猜测…' },
@@ -54,7 +62,11 @@ export function MindActionView() {
   } = useWorkspace();
 
   const [mode, setMode] = useState<MindMode>(() => mindModeRequest?.mode ?? 'calm');
-  const [activeSectionId, setActiveSectionId] = useState<string>('reset_calm');
+  const [activeSectionId, setActiveSectionId] = useState<string>(INSERTION_ENTRY.id);
+  const [methodSearch, setMethodSearch] = useState('');
+  const [commitmentOpen, setCommitmentOpen] = useState(false);
+  const [commitmentParty, setCommitmentParty] = useState('');
+  const [commitmentDate, setCommitmentDate] = useState('');
 
   useEffect(() => {
     if (!mindModeRequest) return;
@@ -91,16 +103,29 @@ export function MindActionView() {
   const [commConfirm, setCommConfirm] = useState('麻烦今天确认一下是否可行？');
   const [copiedComm, setCopiedComm] = useState(false);
 
-  const currentSection =
-    PRINCIPLE_SECTIONS.find((s) => s.id === activeSectionId) ?? PRINCIPLE_SECTIONS[0];
-
-  const sectionPrinciples = useMemo(
-    () =>
-      data.principles.filter((p) =>
-        currentSection.groups.includes(p.group)
-      ),
-    [data.principles, currentSection]
+  const sectionCatalog = [INSERTION_ENTRY, ...PRINCIPLE_SECTIONS];
+  const methodQuery = methodSearch.trim().toLowerCase();
+  const matchesMethod = (...fields: Array<string | undefined>) =>
+    !methodQuery || fields.some((field) => field?.toLowerCase().includes(methodQuery));
+  const principlesFor = (sectionId: string) => {
+    const section = PRINCIPLE_SECTIONS.find((item) => item.id === sectionId);
+    return data.principles.filter((principle) => {
+      if (isPersonalRecommendation(principle)) return sectionId === 'custom';
+      return !isRetiredRecommendation(principle) && section?.groups.includes(principle.group);
+    });
+  };
+  const matchingSections = sectionCatalog.filter((section) =>
+    matchesMethod(section.label) ||
+    (section.id === INSERTION_ENTRY.id && matchesMethod(INSERTION_ACTION, INSERTION_SCRIPT, INSERTION_SCOPE)) ||
+    principlesFor(section.id).some((principle) => matchesMethod(principle.title, principle.content)) ||
+    (section.id === 'communication' &&
+      data.commTemplates.some((template) => matchesMethod(template.scene, template.template)))
   );
+  const selectedSection = matchingSections.find((section) => section.id === activeSectionId) ?? matchingSections[0];
+  const currentSection = PRINCIPLE_SECTIONS.find((section) => section.id === selectedSection?.id);
+  const sectionPrinciples = currentSection
+    ? principlesFor(currentSection.id).filter((principle) => matchesMethod(currentSection.label, principle.title, principle.content))
+    : [];
 
   const commAffirmations = useMemo(
     () => data.principles.filter((p) => p.group === 'communication_affirm'),
@@ -211,6 +236,31 @@ export function MindActionView() {
     }
   };
 
+  const saveInsertionAction = (asCommitment = false) => {
+    if (asCommitment && (!commitmentParty.trim() || !commitmentDate)) return;
+    const task = createWorkItem({
+      kind: 'task',
+      title: INSERTION_ENTRY.label,
+      project: data.settings.activeProject || data.projects[0]?.name || 'E68',
+      description: INSERTION_SCRIPT,
+      deliverable: '确认临时任务交期和受影响任务的优先顺序',
+      dueDate: asCommitment ? commitmentDate : undefined,
+      commitment: asCommitment ? {
+        owner: 'mine',
+        counterparty: commitmentParty.trim(),
+        promisedDate: commitmentDate,
+        summary: INSERTION_ACTION,
+      } : undefined,
+      resume: { stoppedAt: '', ruledOut: '', firstStepBack: INSERTION_ACTION },
+    });
+    setCommitmentOpen(false);
+    setCommitmentParty('');
+    setCommitmentDate('');
+    setActiveTab('today');
+    selectItem(task.id);
+    showNotice(asCommitment ? '已记录承诺' : '已转为任务');
+  };
+
   const handleAddPrinciple = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newPrContent.trim()) return;
@@ -222,7 +272,7 @@ export function MindActionView() {
 
   return (
     <div className="mx-auto w-full max-w-[1480px] px-4 sm:px-7 xl:px-10 py-5 pb-24 md:pb-14 space-y-5">
-      <LibraryHeader subtitle="平时安静不打扰；头脑纷乱时 10 秒静心、30 秒理清，重大决策前 3 分钟深思" />
+      <LibraryHeader />
 
       {/* Mode Switcher */}
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -233,9 +283,9 @@ export function MindActionView() {
         >
           {(
             [
-              { id: 'calm', label: '静心阅读（10秒）' },
-              { id: 'quick', label: '快速理清（30秒）' },
-              { id: 'deep', label: '深入思考（3分钟）' },
+              { id: 'calm', label: '工作方法' },
+              { id: 'quick', label: '快速理清' },
+              { id: 'deep', label: '深入思考' },
             ] as const
           ).map((m) => (
             <button
@@ -254,6 +304,10 @@ export function MindActionView() {
             </button>
           ))}
         </div>
+        {mode === 'calm' && (
+          <input type="search" value={methodSearch} onChange={(event) => setMethodSearch(event.target.value)}
+            aria-label="搜索工作方法" placeholder="搜索困境、话术或准则" className="workbench-input !w-56" />
+        )}
       </div>
 
       {/* MODE 1: Calm Reading (10s pure reading, full verbatim principles) */}
@@ -262,29 +316,73 @@ export function MindActionView() {
           {/* Left Minimal Directory */}
           <nav
             aria-label="工作准则目录"
-            className="md:col-span-3 space-y-0.5 md:sticky md:top-6"
+            className="md:col-span-3 workbench-card max-h-56 overflow-y-auto p-1.5 md:max-h-[65vh]"
           >
-            {PRINCIPLE_SECTIONS.map((sec) => {
-              const active = sec.id === currentSection.id;
+            {matchingSections.map((sec) => {
+              const active = sec.id === selectedSection?.id;
               return (
                 <button
                   key={sec.id}
                   type="button"
                   onClick={() => setActiveSectionId(sec.id)}
+                  aria-current={active}
                   className={`block w-full rounded-lg px-3 py-2 text-left text-[13px] transition-colors ${
                     active
                       ? 'bg-[var(--bg-active)] text-[var(--accent)] font-medium'
                       : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
                   }`}
                 >
-                  {sec.label}
+                  <span className="block">{sec.label}</span>
+                  <span className="mt-0.5 block text-xs text-[var(--text-muted)]">
+                    {sec.subtitle}
+                  </span>
                 </button>
               );
             })}
           </nav>
 
           {/* Right High-Whitespace Reading Canvas */}
-          <main className="md:col-span-9 workbench-card px-6 sm:px-9 py-7 space-y-6">
+          {!selectedSection ? (
+            <p className="md:col-span-9 workbench-card px-6 py-7 text-sm text-[var(--text-muted)]">暂无匹配的工作方法。</p>
+          ) : selectedSection.id === INSERTION_ENTRY.id ? (
+            <article className="md:col-span-9 workbench-card space-y-5 p-5 sm:p-7">
+              <header>
+                <p className="text-xs text-[var(--text-muted)]">协作 · 优先顺序</p>
+                <h2 className="mt-1 text-lg font-semibold text-[var(--text-primary)]">被临时插单</h2>
+              </header>
+              <p className="rounded-lg bg-[var(--accent-soft)] p-4 text-base font-semibold text-[var(--text-primary)]">{INSERTION_ACTION}</p>
+              <div className="space-y-2">
+                <h3 className="text-sm font-semibold text-[var(--text-primary)]">沟通话术</h3>
+                <blockquote className="text-sm leading-relaxed text-[var(--text-secondary)]">{INSERTION_SCRIPT}</blockquote>
+                <div className="flex flex-wrap gap-2 text-xs">
+                  <button type="button" onClick={() => handleCopyText(INSERTION_SCRIPT)} className={methodActionClass}>
+                    <Copy className="h-3.5 w-3.5" /> {copiedComm ? '已复制' : '复制话术'}
+                  </button>
+                  <button type="button" onClick={() => saveInsertionAction()} className={methodActionClass}>转为任务</button>
+                  <button type="button" onClick={() => setCommitmentOpen((open) => !open)} aria-expanded={commitmentOpen} className={methodActionClass}>记录承诺</button>
+                </div>
+              </div>
+              {commitmentOpen && (
+                <form onSubmit={(event) => {
+                  event.preventDefault();
+                  saveInsertionAction(true);
+                }} className="flex flex-wrap items-end gap-3 rounded-lg border border-[var(--border-hairline)] p-3 text-xs">
+                  <label className="space-y-1">确认人
+                    <input required value={commitmentParty} onChange={(event) => setCommitmentParty(event.target.value)} className="workbench-input block" />
+                  </label>
+                  <label className="space-y-1">承诺日期
+                    <input required type="date" value={commitmentDate} onChange={(event) => setCommitmentDate(event.target.value)} className="workbench-input block" />
+                  </label>
+                  <button type="submit" className={methodActionClass}>保存承诺</button>
+                </form>
+              )}
+              <details className="border-t border-[var(--border-hairline)] pt-3 text-sm">
+                <summary className="cursor-pointer font-medium">适用边界</summary>
+                <p className="mt-2 text-[var(--text-secondary)]">{INSERTION_SCOPE}</p>
+              </details>
+            </article>
+          ) : currentSection && (
+          <article className="md:col-span-9 workbench-card px-6 sm:px-9 py-7 space-y-6">
             <div className="border-b border-[var(--border-hairline)] pb-4">
               <h2 className="text-lg font-semibold text-[var(--text-primary)]">
                 {currentSection.label}
@@ -321,7 +419,7 @@ export function MindActionView() {
                                 className={`mt-1.5 shrink-0 transition-opacity ${
                                   p.favorite
                                     ? 'text-[var(--focus)] opacity-100'
-                                    : 'text-[var(--text-muted)] opacity-0 group-hover:opacity-100'
+                                    : 'text-[var(--text-muted)] hover:text-[var(--accent)]'
                                 }`}
                               >
                                 <Star
@@ -369,7 +467,7 @@ export function MindActionView() {
                               className={`mt-1.5 shrink-0 transition-opacity ${
                                 p.favorite
                                   ? 'text-[var(--focus)] opacity-100'
-                                  : 'text-[var(--text-muted)] opacity-0 group-hover:opacity-100'
+                                  : 'text-[var(--text-muted)] hover:text-[var(--accent)]'
                               }`}
                             >
                               <Star
@@ -410,7 +508,7 @@ export function MindActionView() {
                         className={`transition-opacity ${
                           p.favorite
                             ? 'text-[var(--focus)] opacity-100'
-                            : 'text-[var(--text-muted)] opacity-0 group-hover:opacity-100'
+                            : 'text-[var(--text-muted)] hover:text-[var(--accent)]'
                         }`}
                       >
                         <Star
@@ -435,17 +533,17 @@ export function MindActionView() {
                 {currentSection.id === 'communication' && (
                   <div className="pt-5 border-t border-[var(--border-hairline)] space-y-3">
                     <h3 className="text-sm font-semibold text-[var(--text-primary)]">
-                      10 大沟通场景话术模板（点击一键复制）
+                      沟通场景话术
                     </h3>
                     <div className="space-y-2.5">
-                      {data.commTemplates.map((ct, idx) => (
+                      {data.commTemplates.filter((ct) => matchesMethod(currentSection.label, ct.scene, ct.template)).map((ct) => (
                         <div
                           key={ct.id}
                           className="flex items-start justify-between gap-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-xs"
                         >
                           <div>
                             <div className="font-medium text-[var(--text-primary)] mb-0.5">
-                              {String(idx + 1).padStart(2, '0')}. {ct.scene}
+                              {ct.scene}
                             </div>
                             <p className="text-[var(--text-secondary)] leading-relaxed">
                               {ct.template}
@@ -502,7 +600,8 @@ export function MindActionView() {
                 )}
               </div>
             )}
-          </main>
+          </article>
+          )}
         </div>
       )}
 

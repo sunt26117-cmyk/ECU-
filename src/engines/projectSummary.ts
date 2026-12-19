@@ -6,15 +6,19 @@ import type {
 } from '../types/schema';
 import { scoreWorkItemForToday } from './priorityScorer';
 
+interface DatedMilestone {
+  milestone: ProjectMilestone;
+  daysLeft: number;
+}
+
 export interface ProjectOnePagerSummary {
   project: ProjectProfile;
   effectiveGoal: string;
-  nextMilestone?: {
-    milestone: ProjectMilestone;
-    daysLeft: number;
-  };
+  manualGoal: string;
+  manualPriority: string;
+  nextMilestone?: DatedMilestone;
+  pastMilestones: DatedMilestone[];
   topPriorityItem?: WorkItem;
-  topPriorityText: string;
   highRiskItems: WorkItem[];
   waitingItems: WorkItem[];
   recentDecisions: EngineeringDecision[];
@@ -23,77 +27,105 @@ export interface ProjectOnePagerSummary {
   doneCount: number;
 }
 
+function externalCommitment(item: WorkItem) {
+  const { commitment } = item;
+  return commitment?.owner === 'theirs' && !commitment.fulfilled ? commitment : undefined;
+}
+
+export function isWaitingForExternalFeedback(item: WorkItem): boolean {
+  return Boolean(
+    item.waitingOn?.trim() || item.waitingContactId ||
+    item.status === '等待外部' || externalCommitment(item)
+  );
+}
+
+export function getExternalFollowUp(item: WorkItem) {
+  const commitment = externalCommitment(item);
+  return {
+    counterparty: item.waitingOn?.trim() || commitment?.counterparty.trim(),
+    requested: commitment?.summary?.trim() || item.deliverable?.trim() || item.title,
+    followUpDate: item.followUpDate,
+    promisedDate: commitment?.promisedDate,
+  };
+}
+
 export function buildProjectOnePager(
   project: ProjectProfile,
   workItems: WorkItem[],
   decisions: EngineeringDecision[],
   now: Date = new Date()
 ): ProjectOnePagerSummary {
-  const projItems = workItems.filter(
-    (it) => it.project === project.name && !it.archived
-  );
-  const activeItems = projItems.filter(
-    (it) => it.status !== '已完成' && it.status !== '已关闭'
-  );
-  const doneItems = projItems.filter(
-    (it) => it.status === '已完成' || it.status === '已关闭'
+  const projectItems = new Map<string, WorkItem>();
+  for (const item of workItems) {
+    if (item.project === project.name && !item.archived && !projectItems.has(item.id)) {
+      projectItems.set(item.id, item);
+    }
+  }
+  const activeItems = [...projectItems.values()].filter(
+    (item) => item.status !== '已完成' && item.status !== '已关闭'
   );
 
-  // Next upcoming milestone
-  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  const todayMs = new Date(`${todayStr}T00:00:00`).getTime();
-  const sortedMilestones = [...project.milestones]
-    .filter((m) => Boolean(m.date))
-    .map((m) => ({
-      milestone: m,
-      daysLeft: Math.round(
-        (new Date(`${m.date}T00:00:00`).getTime() - todayMs) / (24 * 60 * 60 * 1000)
-      ),
+  const todayMs = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const milestones = project.milestones
+    .map((milestone) => ({
+      milestone,
+      daysLeft: (Date.parse(`${milestone.date}T00:00:00Z`) - todayMs) / 86_400_000,
     }))
+    .filter(({ daysLeft }) => Number.isFinite(daysLeft))
     .sort((a, b) => a.daysLeft - b.daysLeft);
 
-  const nextMilestone =
-    sortedMilestones.find((m) => m.daysLeft >= -7) ?? sortedMilestones[0];
-
-  // Top 1 priority item
-  const scored = activeItems
-    .map((it) => scoreWorkItemForToday(it, workItems, now))
-    .sort((a, b) => b.score - a.score);
-  const topPriorityItem = scored[0]?.item;
-
-  const highRiskItems = activeItems.filter(
-    (it) => it.risk === 'Critical' || it.risk === 'High' || it.priority === 'P0'
+  const rankedItems = activeItems
+    .map((item) => scoreWorkItemForToday(item, workItems, now))
+    .sort((a, b) => b.score - a.score || a.item.id.localeCompare(b.item.id))
+    .map(({ item }) => item);
+  const nextMilestone = milestones.find(({ daysLeft }) => daysLeft >= 0);
+  const milestoneStage = nextMilestone?.milestone.vmodelStageId;
+  const milestoneAction = nextMilestone && (
+    rankedItems.find((item) =>
+      item.isMilestoneBlocker && milestoneStage && item.sourceLink?.type === 'vmodel' &&
+      item.sourceLink.project === project.name && item.sourceLink.stageId === milestoneStage
+    ) || rankedItems.find((item) => item.isMilestoneBlocker)
   );
+  const manualPriority = project.manualTopPriorityOverride?.trim() || '';
+  const manualGoal = project.manualGoalOverride?.trim() || '';
+  const topPriorityItem = manualPriority ? undefined : milestoneAction || rankedItems[0];
 
-  const waitingItems = activeItems.filter(
-    (it) => Boolean(it.waitingOn) || it.status === '等待外部' || it.commitment?.owner === 'theirs'
-  );
+  const otherItems = rankedItems.filter((item) => item.id !== topPriorityItem?.id);
+  const waitingItems = otherItems
+    .filter(isWaitingForExternalFeedback)
+    .map((item) => ({ item, followUp: getExternalFollowUp(item) }))
+    .sort((a, b) => {
+      const aDate = a.followUp.followUpDate || a.followUp.promisedDate;
+      const bDate = b.followUp.followUpDate || b.followUp.promisedDate;
+      return (aDate || '9999-12-31').localeCompare(bDate || '9999-12-31');
+    })
+    .slice(0, 2)
+    .map(({ item }) => item);
+
+  const highRiskItems = otherItems
+    .filter((item) =>
+      (item.isMilestoneBlocker || item.risk === 'Critical' || item.risk === 'High' || item.priority === 'P0')
+      && !waitingItems.some((waiting) => waiting.id === item.id)
+    )
+    .slice(0, 2);
 
   const recentDecisions = decisions
-    .filter((d) => d.project === project.name)
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-    .slice(0, 3);
-
-  const urgentNextStep =
-    topPriorityItem?.resume.firstStepBack ||
-    activeItems.find((it) => it.resume.firstStepBack)?.resume.firstStepBack ||
-    '暂无明确的下一步行动，建议在任务中补齐。';
+    .filter((decision) => decision.project === project.name)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
   return {
     project,
-    effectiveGoal: project.manualGoalOverride?.trim() || project.goal || '暂未设定项目阶段目标',
+    effectiveGoal: manualGoal || project.goal || '暂未设定项目阶段目标',
+    manualGoal,
+    manualPriority,
     nextMilestone,
+    pastMilestones: milestones.filter(({ daysLeft }) => daysLeft < 0).reverse(),
     topPriorityItem,
-    topPriorityText:
-      project.manualTopPriorityOverride?.trim() ||
-      (topPriorityItem
-        ? `${topPriorityItem.id} · ${topPriorityItem.title}`
-        : '当前无进行中重点事项'),
     highRiskItems,
     waitingItems,
     recentDecisions,
-    urgentNextStep,
+    urgentNextStep: topPriorityItem?.resume?.firstStepBack?.trim() || '',
     activeCount: activeItems.length,
-    doneCount: doneItems.length,
+    doneCount: projectItems.size - activeItems.length,
   };
 }

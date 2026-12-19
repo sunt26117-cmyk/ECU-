@@ -1,3 +1,4 @@
+import { Dialog } from '../common/Dialog';
 import React, { useMemo, useState } from 'react';
 import {
   AlertCircle,
@@ -12,10 +13,7 @@ import {
   Settings2,
   Trash2,
 } from 'lucide-react';
-import {
-  findLinkedWorkItemForVModel,
-  isWorkItemDoneStatus,
-} from '../../engines/syncEngine';
+import { findLinkedWorkItemForVModel, isWorkItemDoneStatus } from '../../engines/syncEngine';
 import {
   computeVModelStageStats,
   getDefaultVModelStages,
@@ -32,7 +30,7 @@ import type {
 } from '../../types/schema';
 import { AutoResizeTextarea } from '../common/AutoResizeTextarea';
 
-interface VModelStageWorkspaceProps {
+export interface VModelStageWorkspaceProps {
   project: ProjectProfile;
   stages: CustomVModelStageTemplate[];
   selectedStageId: string;
@@ -50,8 +48,7 @@ const STATE_META: Record<
 > = {
   todo: {
     label: '未开始',
-    badgeClass:
-      'border-[var(--border-control)] bg-[var(--bg-subtle)] text-[var(--text-secondary)]',
+    badgeClass: 'border-[var(--border-control)] bg-[var(--bg-subtle)] text-[var(--text-secondary)]',
     icon: <Circle className="h-3.5 w-3.5" />,
   },
   doing: {
@@ -98,7 +95,7 @@ export function VModelStageWorkspace({
   const {
     data,
     updateProject,
-    cycleVModelItemState,
+    todayDate,
     updateVModelItem,
     addVModelItem,
     deleteVModelItem,
@@ -110,7 +107,7 @@ export function VModelStageWorkspace({
 
   const stage = useMemo(
     () => stages.find((s) => s.id === selectedStageId) ?? stages[0],
-    [stages, selectedStageId]
+    [stages, selectedStageId],
   );
 
   const [newItemText, setNewItemText] = useState('');
@@ -127,19 +124,39 @@ export function VModelStageWorkspace({
   // Filter toggle for right pane
   const [showAllProjItems, setShowAllProjItems] = useState(false);
 
+  const [showAll, setShowAll] = useState(false);
+  const [waiving, setWaiving] = useState<VModelCheckItem | null>(null);
   if (!stage) return null;
 
   const items = vmMap[stage.id] ?? [];
   const stats = computeVModelStageStats(items);
 
+  const pending = items.filter((item) => ['todo', 'doing'].includes(getVModelItemState(item)));
+  const visible = showAll ? items : pending;
+  const setState = (item: VModelCheckItem, state: VModelCheckState) => {
+    if (state === 'waiver') {
+      setWaiving(item);
+      return;
+    }
+    const previous = getVModelItemState(item);
+    updateVModelItem(project.name, stage.id, item.id, { state });
+    showNotice(item.text + ' · ' + STATE_META[state].label, 'info', {
+      action: {
+        label: '撤销',
+        onClick: () => updateVModelItem(project.name, stage.id, item.id, { state: previous }),
+      },
+    });
+  };
+
   const stagePhases = STAGE_PHASE_MAP[stage.id] ?? [];
   const stageShort = stage.shortName ?? VMODEL_SHORT_LABELS[stage.id] ?? stage.name;
   const linkedItems = showAllProjItems
     ? projectActiveItems
-    : projectActiveItems.filter(
-        (w) =>
-          (w.projectPhase && stagePhases.includes(w.projectPhase)) ||
-          w.title.includes(stageShort)
+    : projectActiveItems.filter((w) =>
+        w.sourceLink?.type === 'vmodel'
+          ? w.sourceLink.stageId === stage.id
+          : (w.projectPhase && stagePhases.includes(w.projectPhase)) ||
+            w.title.includes(stageShort),
       );
 
   const handleAddItem = (e: React.FormEvent) => {
@@ -150,12 +167,7 @@ export function VModelStageWorkspace({
   };
 
   const handleConvertCheckToTask = (chk: VModelCheckItem) => {
-    const existing = findLinkedWorkItemForVModel(
-      data.workItems,
-      project.name,
-      stage.id,
-      chk.id
-    );
+    const existing = findLinkedWorkItemForVModel(data.workItems, project.name, stage.id, chk.id);
     if (existing) {
       selectItem(existing.id);
       return;
@@ -201,14 +213,13 @@ export function VModelStageWorkspace({
       return;
     }
     updateCustomConfig((prev) => {
-      const base = prev.vmodelStages && prev.vmodelStages.length > 0
-        ? prev.vmodelStages
-        : getDefaultVModelStages();
+      const base =
+        prev.vmodelStages && prev.vmodelStages.length > 0
+          ? prev.vmodelStages
+          : getDefaultVModelStages();
       return {
         ...prev,
-        vmodelStages: base.map((s) =>
-          s.id === stage.id ? { ...s, pool: nextPool } : s
-        ),
+        vmodelStages: base.map((s) => (s.id === stage.id ? { ...s, pool: nextPool } : s)),
       };
     });
     setEditingTemplate(false);
@@ -223,7 +234,7 @@ export function VModelStageWorkspace({
       return {
         ...prev,
         vmodelStages: prev.vmodelStages.map((s) =>
-          s.id === stage.id ? { ...s, pool: [...def.pool] } : s
+          s.id === stage.id ? { ...s, pool: [...def.pool] } : s,
         ),
       };
     });
@@ -260,115 +271,119 @@ export function VModelStageWorkspace({
   return (
     <div className="space-y-4">
       {/* Compact Milestones Bar */}
-      <section className="workbench-card p-3.5 sm:p-4 space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-xs">
-            <Calendar className="h-3.5 w-3.5 text-[var(--sem-teal-text)]" />
-            <span className="font-semibold text-[var(--text-primary)]">
-              项目里程碑门禁绑定（{project.milestones.length}）
-            </span>
-            <span className="text-[var(--text-muted)] hidden sm:inline">
-              · 距节点 ≤ {data.settings.milestoneWarnDays} 天且门禁未闭环时自动预警
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              setMsStage(stage.id);
-              setMsOpen((v) => !v);
-            }}
-            className="inline-flex items-center gap-1 rounded-md border border-[var(--border-control)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] whitespace-nowrap"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            {msOpen ? '收起' : '添加里程碑'}
-          </button>
-        </div>
-
-        {project.milestones.length > 0 && (
-          <div className="flex flex-wrap gap-2">
-            {project.milestones.map((ms) => {
-              const stDef = stages.find((s) => s.id === ms.vmodelStageId);
-              const stStats = computeVModelStageStats(
-                ms.vmodelStageId ? vmMap[ms.vmodelStageId] ?? [] : []
-              );
-              const isCurrentStage = ms.vmodelStageId === stage.id;
-              return (
-                <div
-                  key={ms.id}
-                  className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs ${
-                    isCurrentStage
-                      ? 'border-[var(--sem-teal)]/45 bg-[var(--sem-teal-soft)] text-[var(--sem-teal-text)]'
-                      : 'border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]'
-                  }`}
-                >
-                  <span className="font-medium text-[var(--text-primary)]">{ms.name}</span>
-                  <span className="font-mono-num">{ms.date}</span>
-                  {stDef && (
-                    <span className="font-mono-num">
-                      · {stDef.shortName ?? stDef.name} ({stStats.percent}%)
-                    </span>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteMilestone(ms.id)}
-                    aria-label={`删除里程碑 ${ms.name}`}
-                    className="ml-0.5 text-[var(--text-muted)] hover:text-[var(--sem-red)]"
-                  >
-                    <Trash2 className="h-3 w-3" />
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {msOpen && (
-          <form
-            onSubmit={handleAddMilestone}
-            className="flex flex-wrap items-center gap-2 pt-1 text-xs"
-          >
-            <input
-              type="text"
-              value={msName}
-              onChange={(e) => setMsName(e.target.value)}
-              placeholder="节点名（如 B样投板 / DV送样）"
-              className="workbench-input flex-1 min-w-[160px]"
-              required
-            />
-            <input
-              type="date"
-              value={msDate}
-              onChange={(e) => setMsDate(e.target.value)}
-              aria-label="里程碑日期"
-              className="workbench-input !w-auto font-mono-num"
-              required
-            />
-            <select
-              value={msStage}
-              onChange={(e) => setMsStage(e.target.value)}
-              aria-label="绑定 V 模型阶段"
-              className="workbench-select workbench-select-auto"
-            >
-              {stages.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
+      <details className="border-b border-[var(--border-hairline)] pb-3 text-sm">
+        <summary className="cursor-pointer text-[var(--text-secondary)]">
+          里程碑与节点绑定 · {project.milestones.length}
+        </summary>
+        <section className="pt-3 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs">
+              <Calendar className="h-3.5 w-3.5 text-[var(--sem-teal-text)]" />
+              <span className="font-semibold text-[var(--text-primary)]">
+                项目里程碑门禁绑定（{project.milestones.length}）
+              </span>
+              <span className="text-[var(--text-muted)] hidden sm:inline">
+                · 距节点 ≤ {data.settings.milestoneWarnDays} 天且门禁未闭环时自动预警
+              </span>
+            </div>
             <button
-              type="submit"
-              className="rounded-md bg-[var(--accent-solid)] px-3 py-1.5 font-medium text-[var(--on-accent)] hover:brightness-[0.92] whitespace-nowrap"
+              type="button"
+              data-add-milestone
+              onClick={() => {
+                setMsStage(stage.id);
+                setMsOpen((v) => !v);
+              }}
+              className="inline-flex items-center gap-1 rounded-md border border-[var(--border-control)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] whitespace-nowrap"
             >
-              保存节点
+              <Plus className="h-3.5 w-3.5" />
+              {msOpen ? '收起' : '添加里程碑'}
             </button>
-          </form>
-        )}
-      </section>
+          </div>
 
-      {/* 2-Column Stage Workspace */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          {project.milestones.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {project.milestones.map((ms) => {
+                const stDef = stages.find((s) => s.id === ms.vmodelStageId);
+                const stStats = computeVModelStageStats(
+                  ms.vmodelStageId ? (vmMap[ms.vmodelStageId] ?? []) : [],
+                );
+                const isCurrentStage = ms.vmodelStageId === stage.id;
+                return (
+                  <div
+                    key={ms.id}
+                    className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs ${
+                      isCurrentStage
+                        ? 'border-[var(--sem-teal)]/45 bg-[var(--sem-teal-soft)] text-[var(--sem-teal-text)]'
+                        : 'border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    <span className="font-medium text-[var(--text-primary)]">{ms.name}</span>
+                    <span className="font-mono-num">{ms.date}</span>
+                    {stDef && (
+                      <span className="font-mono-num">
+                        · {stDef.shortName ?? stDef.name} ({stStats.percent}%)
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteMilestone(ms.id)}
+                      aria-label={`删除里程碑 ${ms.name}`}
+                      className="ml-0.5 text-[var(--text-muted)] hover:text-[var(--sem-red)]"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {msOpen && (
+            <form
+              onSubmit={handleAddMilestone}
+              className="flex flex-wrap items-center gap-2 pt-1 text-xs"
+            >
+              <input
+                type="text"
+                value={msName}
+                onChange={(e) => setMsName(e.target.value)}
+                placeholder="节点名（如 B样投板 / DV送样）"
+                className="workbench-input flex-1 min-w-[160px]"
+                required
+              />
+              <input
+                type="date"
+                value={msDate}
+                onChange={(e) => setMsDate(e.target.value)}
+                aria-label="里程碑日期"
+                className="workbench-input !w-auto font-mono-num"
+                required
+              />
+              <select
+                value={msStage}
+                onChange={(e) => setMsStage(e.target.value)}
+                aria-label="绑定 V 模型阶段"
+                className="workbench-select workbench-select-auto"
+              >
+                {stages.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="submit"
+                className="rounded-md bg-[var(--accent-solid)] px-3 py-1.5 font-medium text-[var(--on-accent)] hover:brightness-[0.92] whitespace-nowrap"
+              >
+                保存节点
+              </button>
+            </form>
+          )}
+        </section>
+      </details>
+      <div className="grid grid-cols-1 min-[1500px]:grid-cols-[minmax(0,1fr)_310px] gap-5">
         {/* Left: 4-State Stage Checklist (7 cols) */}
-        <section className="lg:col-span-7 workbench-card p-4 sm:p-5 space-y-4">
+        <section className="min-w-0 space-y-3">
           <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[var(--border-hairline)] pb-3">
             <div>
               <div className="text-xs text-[var(--text-muted)]">{stage.group}</div>
@@ -387,11 +402,7 @@ export function VModelStageWorkspace({
 
             <button
               type="button"
-              onClick={
-                editingTemplate
-                  ? () => setEditingTemplate(false)
-                  : handleOpenTemplateEditor
-              }
+              onClick={editingTemplate ? () => setEditingTemplate(false) : handleOpenTemplateEditor}
               className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] whitespace-nowrap"
             >
               <Settings2 className="h-3.5 w-3.5" />
@@ -402,7 +413,8 @@ export function VModelStageWorkspace({
           {editingTemplate ? (
             <div className="space-y-3 text-xs">
               <div className="rounded-lg border border-[var(--accent)]/30 bg-[var(--accent-soft)] px-3 py-2 text-[var(--text-secondary)]">
-                修改「{stageShort}」的默认门禁模板（每行 1 条，新建项目时自动应用；不影响已有项目已勾选记录）。
+                修改「{stageShort}」的默认门禁模板（每行 1
+                条，新建项目时自动应用；不影响已有项目已勾选记录）。
               </div>
               <AutoResizeTextarea
                 rows={6}
@@ -440,52 +452,112 @@ export function VModelStageWorkspace({
             </div>
           ) : (
             <>
-              <p className="text-xs text-[var(--text-muted)]">
-                点击左侧状态胶囊可循环切换：未开始 → 进行中 → 特采豁免（可填依据，计入闭环）→ 已完成。
-              </p>
-
+              <div className="flex items-center justify-between text-sm">
+                <strong>
+                  {showAll ? '全部检查项' : '待核查'} · {visible.length}
+                </strong>
+                <button
+                  data-vmodel-all
+                  className="text-[var(--accent)]"
+                  onClick={() => setShowAll(!showAll)}
+                >
+                  {showAll ? '只看未闭环' : '显示全部'}
+                </button>
+              </div>
+              <Dialog open={!!waiving} title="记录特采" onClose={() => setWaiving(null)}>
+                {waiving && (
+                  <form
+                    className="p-5 grid gap-4 text-sm"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const values = new FormData(e.currentTarget);
+                      const basis = String(values.get('basis')).trim();
+                      const approver = String(values.get('approver')).trim();
+                      if (!basis || !approver) return;
+                      updateVModelItem(project.name, stage.id, waiving.id, {
+                        state: 'waiver',
+                        waiverRecord: { basis, approver, date: todayDate },
+                      });
+                      setWaiving(null);
+                      setShowAll(true);
+                      showNotice('已记录特采，关联任务需单独确认');
+                    }}
+                  >
+                    <p>
+                      {waiving.text} · {todayDate}
+                    </p>
+                    <label>
+                      依据或审批单号
+                      <input name="basis" required pattern=".*\S.*" className="workbench-input" />
+                    </label>
+                    <label>
+                      批准人
+                      <input
+                        name="approver"
+                        required
+                        pattern=".*\S.*"
+                        className="workbench-input"
+                      />
+                    </label>
+                    <button className="rounded-md bg-[var(--accent-solid)] text-[var(--on-accent)] p-2">
+                      确认记录
+                    </button>
+                  </form>
+                )}
+              </Dialog>
               <div className="divide-y divide-[var(--border-hairline)]">
-                {items.length === 0 ? (
+                {visible.length === 0 ? (
                   <p className="py-6 text-center text-xs text-[var(--text-muted)]">
-                    该阶段暂无门禁检查项，可在下方新增。
+                    {items.length
+                      ? '本阶段已闭环，可显示全部记录。'
+                      : '该阶段暂无门禁检查项，可在下方新增。'}
                   </p>
                 ) : (
-                  items.map((chk) => {
+                  visible.map((chk) => {
                     const st = getVModelItemState(chk);
                     const meta = STATE_META[st];
                     const linkedTask = findLinkedWorkItemForVModel(
                       data.workItems,
                       project.name,
                       stage.id,
-                      chk.id
+                      chk.id,
                     );
-                    const linkedDone = linkedTask
-                      ? isWorkItemDoneStatus(linkedTask.status)
-                      : false;
-                    const showNoteInput =
-                      editingNoteId === chk.id || (st === 'waiver' && !chk.note);
+                    const linkedDone = linkedTask ? isWorkItemDoneStatus(linkedTask.status) : false;
+                    const showNoteInput = editingNoteId === chk.id;
                     return (
-                      <div key={chk.id} className="py-2.5 space-y-1.5">
-                        <div className="group flex items-center justify-between gap-2 text-xs">
-                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                cycleVModelItemState(project.name, stage.id, chk.id)
-                              }
-                              title="点击切换状态（未开始 → 进行中 → 特采 → 已完成）"
-                              className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium transition-colors whitespace-nowrap ${meta.badgeClass}`}
+                      <div
+                        key={chk.id}
+                        data-vmodel-check-id={chk.id}
+                        tabIndex={-1}
+                        className="py-3 space-y-1.5"
+                      >
+                        <div className="group flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <div className="flex items-center gap-2.5 min-w-0 flex-1 basis-56">
+                            <input
+                              type="checkbox"
+                              className="size-4 shrink-0 accent-[var(--accent)]"
+                              aria-label={'完成检查项 ' + chk.text}
+                              checked={st === 'done'}
+                              onChange={() => setState(chk, st === 'done' ? 'todo' : 'done')}
+                            />
+                            <select
+                              aria-label={'检查状态 ' + chk.text}
+                              className={`rounded-md py-1 px-1 text-xs ${meta.badgeClass}`}
+                              value={st}
+                              onChange={(e) => setState(chk, e.target.value as VModelCheckState)}
                             >
-                              {meta.icon}
-                              <span>{meta.label}</span>
-                            </button>
+                              <option value="todo">未开始</option>
+                              <option value="doing">进行中</option>
+                              <option value="done">已完成</option>
+                              <option value="waiver">特采…</option>
+                            </select>
                             <span
-                              className={`truncate text-sm ${
+                              className={`break-words min-w-0 text-sm ${
                                 st === 'done'
                                   ? 'line-through text-[var(--text-muted)]'
                                   : st === 'waiver'
-                                  ? 'text-[var(--sem-purple-text)] font-medium'
-                                  : 'text-[var(--text-primary)]'
+                                    ? 'text-[var(--sem-purple-text)] font-medium'
+                                    : 'text-[var(--text-primary)]'
                               }`}
                             >
                               {chk.text}
@@ -523,9 +595,7 @@ export function VModelStageWorkspace({
                             <button
                               type="button"
                               onClick={() =>
-                                setEditingNoteId((prev) =>
-                                  prev === chk.id ? null : chk.id
-                                )
+                                setEditingNoteId((prev) => (prev === chk.id ? null : chk.id))
                               }
                               aria-label={`编辑备注 ${chk.text}`}
                               title="添加特采依据或验证说明"
@@ -539,9 +609,7 @@ export function VModelStageWorkspace({
                             </button>
                             <button
                               type="button"
-                              onClick={() =>
-                                deleteVModelItem(project.name, stage.id, chk.id)
-                              }
+                              onClick={() => deleteVModelItem(project.name, stage.id, chk.id)}
                               aria-label={`删除检查项 ${chk.text}`}
                               className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--sem-red-soft)] hover:text-[var(--sem-red-text)]"
                             >
@@ -550,6 +618,20 @@ export function VModelStageWorkspace({
                           </div>
                         </div>
 
+                        {st === 'waiver' && (
+                          <div className="text-xs text-[var(--sem-purple-text)]">
+                            {chk.waiverRecord ? (
+                              [
+                                chk.waiverRecord.basis,
+                                chk.waiverRecord.approver,
+                                chk.waiverRecord.date,
+                              ].join(' · ')
+                            ) : (
+                              <button onClick={() => setWaiving(chk)}>补录特采依据与批准人</button>
+                            )}
+                            {linkedTask && !linkedDone && ' · 关联任务仍在办'}
+                          </div>
+                        )}
                         {chk.note && editingNoteId !== chk.id && (
                           <div className="pl-[86px] text-xs text-[var(--text-secondary)]">
                             说明：{chk.note}
@@ -609,7 +691,7 @@ export function VModelStageWorkspace({
         </section>
 
         {/* Right: Linked Active WorkItems for this Stage (5 cols) */}
-        <section className="lg:col-span-5 workbench-card p-4 sm:p-5 space-y-3.5 flex flex-col">
+        <section className="min-w-0 border-t min-[1500px]:border-t-0 min-[1500px]:border-l border-[var(--border-hairline)] pt-4 min-[1500px]:pt-0 min-[1500px]:pl-5 space-y-3 flex flex-col">
           <div className="flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-3">
             <div>
               <h3 className="text-sm font-semibold text-[var(--text-primary)]">
@@ -645,15 +727,16 @@ export function VModelStageWorkspace({
                 >
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="font-mono-num font-medium text-[var(--text-muted)]">
-                      {it.id} · {it.kind === 'issue' ? '问题' : it.kind === 'quickMemo' ? '随手办' : '任务'}
+                      {it.id} ·{' '}
+                      {it.kind === 'issue' ? '问题' : it.kind === 'quickMemo' ? '随手办' : '任务'}
                     </span>
                     <span
                       className={`font-mono-num font-semibold ${
                         it.priority === 'P0'
                           ? 'text-[var(--sem-red-text)]'
                           : it.priority === 'P1'
-                          ? 'text-[var(--sem-amber-text)]'
-                          : 'text-[var(--text-muted)]'
+                            ? 'text-[var(--sem-amber-text)]'
+                            : 'text-[var(--text-muted)]'
                       }`}
                     >
                       {it.priority} · {it.status}

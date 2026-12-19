@@ -1,12 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
+import { isPersonalRecommendation, isRetiredRecommendation } from '../../data/principlesSeed';
 import { useWorkspace } from '../../store/useWorkspaceStore';
 
 export function BottomPrincipleBar() {
   const { data, setActiveTab } = useWorkspace();
 
   const pool = useMemo(() => {
-    const favs = data.principles.filter((p) => p.favorite);
+    const favs = data.principles.filter((p) => p.favorite && !isRetiredRecommendation(p) && !isPersonalRecommendation(p));
     if (favs.length > 0) return favs;
     return data.principles.filter(
       (p) => p.group === 'reset_calm' || p.group === 'creed'
@@ -37,7 +38,7 @@ export function BottomPrincipleBar() {
         onClick={() => setActiveTab('mind')}
         className="inline-flex shrink-0 items-center gap-0.5 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors whitespace-nowrap"
       >
-        <span>思考与行动</span>
+        <span>工作方法</span>
         <ChevronRight className="h-3 w-3" />
       </button>
     </footer>

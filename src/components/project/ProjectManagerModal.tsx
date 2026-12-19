@@ -226,7 +226,7 @@ export function ProjectManagerModal({
               <p className="text-xs text-[var(--text-muted)]">
                 当前关联：{counts.workItems} 条工作项 · {counts.decisions} 条决策 ·{' '}
                 {counts.experiences} 条复盘 · {counts.notes} 条笔记 · {counts.prototypes}{' '}
-                台样机 · {counts.ecrHistory} 条 ECR
+                台样机 · {counts.ecrHistory} 条 ECR · {counts.guideRuns} 次流程执行
               </p>
             </div>
             {!deletePanelOpen && (

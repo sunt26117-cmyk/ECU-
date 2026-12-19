@@ -16,7 +16,7 @@ export const PRINCIPLE_SECTIONS: PrincipleSectionMeta[] = [
   { id: 'hw_rules', label: '车载硬件准则', groups: ['hw_design', 'hw_debug', 'hw_change', 'hw_close'], subtitle: '设计 · 排查 · 变更 · 关闭' },
   { id: 'advanced_rules', label: '高级工作规则', groups: ['advanced_rules'], subtitle: '12 条系统化工程方法论' },
   { id: 'trainings', label: '三套思维训练', groups: ['training_judgment', 'training_decisive', 'training_boundary'], subtitle: '独立判断 · 遇事决断 · 工作边界' },
-  { id: 'quotes_books', label: '经典书摘与经文', groups: ['quotes_books'], subtitle: '推荐书单与常读经文' },
+  { id: 'quotes_books', label: '经典书摘与经文', groups: ['quotes_books'], subtitle: '经典摘录与常读经文' },
   { id: 'custom', label: '我的自定义准则', groups: ['custom'], subtitle: '从实战经验中提炼的个人准则' },
 ];
 
@@ -202,34 +202,40 @@ export const PRINCIPLES_SEED: PrincipleItem[] = [
     { content: '我希望对方明确答复什么？' },
   ]),
 
-  // 10. 书单与经文摘录 (group: quotes_books)
-  ...makeItems('quotes_books', [
-    {
-      title: '推荐核心三书',
-      content: '《搞定》（清空大脑与下一步行动）、《原则》（建立决策与工作原则）、《清单革命》（复杂工作防遗漏）。',
-    },
-    {
-      title: '延伸书目',
-      content: '《沉思录》《金字塔原理》《关键对话》《丰田套路》《穷查理宝典》《高效能人士的七个习惯》。',
-    },
-    {
-      title: '《帖撒罗尼迦前书》5:21',
-      content: '「凡事察验，善美的要持守。」',
-    },
-    {
-      title: '《箴言》21:5',
-      content: '「殷勤筹划的，足致丰裕；行事急躁的，都必缺乏。」',
-    },
-    {
-      title: '《提摩太后书》1:7',
-      content: '「因为神赐给我们，不是胆怯的心，乃是刚强、仁爱、谨守的心。」',
-    },
-    {
-      title: '《哥林多前书》14:40',
-      content: '「凡事都要规规矩矩地按着次序行。」',
-    },
-  ]),
+  // 10. 经文摘录。显式固定旧版条目 ID。
+  { id: 'pr_quotes_books_03', group: 'quotes_books', title: '《帖撒罗尼迦前书》5:21',
+    content: '「凡事察验，善美的要持守。」', favorite: false, isBuiltin: true, createdAt: SEED_TS },
+  { id: 'pr_quotes_books_04', group: 'quotes_books', title: '《箴言》21:5',
+    content: '「殷勤筹划的，足致丰裕；行事急躁的，都必缺乏。」', favorite: false, isBuiltin: true, createdAt: SEED_TS },
+  { id: 'pr_quotes_books_05', group: 'quotes_books', title: '《提摩太后书》1:7',
+    content: '「因为神赐给我们，不是胆怯的心，乃是刚强、仁爱、谨守的心。」', favorite: false, isBuiltin: true, createdAt: SEED_TS },
+  { id: 'pr_quotes_books_06', group: 'quotes_books', title: '《哥林多前书》14:40',
+    content: '「凡事都要规规矩矩地按着次序行。」', favorite: false, isBuiltin: true, createdAt: SEED_TS },
 ];
+
+const RETIRED_RECOMMENDATIONS = {
+  pr_quotes_books_01: { title: '推荐核心三书',
+    content: '《搞定》（清空大脑与下一步行动）、《原则》（建立决策与工作原则）、《清单革命》（复杂工作防遗漏）。' },
+  pr_quotes_books_02: { title: '延伸书目',
+    content: '《沉思录》《金字塔原理》《关键对话》《丰田套路》《穷查理宝典》《高效能人士的七个习惯》。' },
+} satisfies Record<string, Pick<PrincipleItem, 'title' | 'content'>>;
+
+function originalRecommendation(item: PrincipleItem) {
+  return Object.prototype.hasOwnProperty.call(RETIRED_RECOMMENDATIONS, item.id)
+    ? RETIRED_RECOMMENDATIONS[item.id as keyof typeof RETIRED_RECOMMENDATIONS]
+    : undefined;
+}
+
+export function isRetiredRecommendation(item: PrincipleItem) {
+  const original = originalRecommendation(item);
+  return item.isBuiltin === true && item.group === 'quotes_books' &&
+    original?.title === item.title && original?.content === item.content;
+}
+
+export function isPersonalRecommendation(item: PrincipleItem) {
+  return item.group === 'quotes_books' && Boolean(originalRecommendation(item)) &&
+    (Boolean(item.favorite) || !isRetiredRecommendation(item));
+}
 
 // 6. 10 大沟通场景话术模板 (commTemplates)
 export const COMM_TEMPLATES_SEED: CommTemplate[] = [

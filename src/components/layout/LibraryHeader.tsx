@@ -19,7 +19,7 @@ export function LibraryHeader({
     { id: 'guide', label: '流程与指南' },
     {
       id: 'knowledge',
-      label: '知识',
+      label: '工程知识',
       badge: pendingKnowledgeItems.length > 0 ? pendingKnowledgeItems.length : undefined,
     },
     { id: 'mind', label: '思考与行动' },
@@ -34,7 +34,7 @@ export function LibraryHeader({
       onTab={(id) => setActiveTab(id as LibraryTab)}
       actions={actions}
       width="wide"
-      className={`!px-0 !pt-0 !max-w-none border-b border-[var(--border-hairline)] pb-3 ${className}`}
+      className={`!px-0 !pt-0 !max-w-none border-b border-[var(--border-hairline)] ${className}`}
     />
   );
 }

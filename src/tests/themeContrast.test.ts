@@ -114,31 +114,40 @@ describe('WCAG 2.x Contrast Audit for theme.css', () => {
         }
       });
 
-      it('dark navigation rail typography achieves >= 4.5:1 against rail start & end backgrounds', () => {
-        for (const railText of ['--rail-text', '--rail-text-muted', '--rail-text-subtle']) {
-          for (const railBg of ['--rail-bg', '--rail-bg-end']) {
-            const r = contrastRatio(parseColor(t[railText]), parseColor(t[railBg]));
+      it('rail typography achieves >= 4.5:1 at rest, on hover, and when selected', () => {
+        const hover = parseColor(t['--rail-hover']);
+        for (const railBg of ['--rail-bg', '--rail-bg-end']) {
+          const base = parseColor(t[railBg]);
+          for (const railText of ['--rail-text', '--rail-text-muted', '--rail-text-subtle']) {
+            for (const [state, bg] of [['rest', base], ['hover', compositeOver(hover, base)]] as const) {
+              const r = contrastRatio(parseColor(t[railText]), bg);
+              assert.ok(
+                r >= 4.5,
+                `${theme.name} ${railText} on ${railBg} at ${state} = ${r.toFixed(2)}:1 < 4.5`
+              );
+            }
+          }
+        }
+
+        const active = contrastRatio(parseColor(t['--rail-accent']), parseColor(t['--rail-active']));
+        assert.ok(active >= 4.5, `${theme.name} selected rail text = ${active.toFixed(2)}:1 < 4.5`);
+      });
+
+      it('accent text and its hover state achieve >= 4.5:1 on all workspace surfaces', () => {
+        for (const color of ['--accent', '--accent-hover']) {
+          for (const surfKey of surfaces) {
+            const r = contrastRatio(parseColor(t[color]), parseColor(t[surfKey]));
             assert.ok(
               r >= 4.5,
-              `${theme.name} ${railText} (${t[railText]}) on ${railBg} (${t[railBg]}) = ${r.toFixed(2)}:1 < 4.5`
+              `${theme.name} ${color} on ${surfKey} = ${r.toFixed(2)}:1 < 4.5`
             );
           }
         }
       });
 
-      it('accent text achieves >= 4.5:1 on surface, canvas, subtle, and hover', () => {
-        for (const surfKey of ['--bg-canvas', '--bg-surface', '--bg-subtle', '--bg-hover']) {
-          const r = contrastRatio(parseColor(t['--accent']), parseColor(t[surfKey]));
-          assert.ok(
-            r >= 4.5,
-            `${theme.name} --accent (${t['--accent']}) on ${surfKey} (${t[surfKey]}) = ${r.toFixed(2)}:1 < 4.5`
-          );
-        }
-      });
-
-      it('solid buttons (--on-accent on --accent-solid & --sem-red-solid) achieve >= 4.5:1', () => {
+      it('solid buttons achieve >= 4.5:1 for their labels', () => {
         const onAccent = parseColor(t['--on-accent']);
-        for (const solidKey of ['--accent-solid', '--sem-red-solid']) {
+        for (const solidKey of ['--accent-solid', '--accent-solid-hover', '--sem-red-solid']) {
           const r = contrastRatio(onAccent, parseColor(t[solidKey]));
           assert.ok(
             r >= 4.5,
@@ -183,7 +192,7 @@ describe('WCAG 2.x Contrast Audit for theme.css', () => {
         }
       });
 
-      it('focus token (--focus) achieves >= 4.5:1 on surface, canvas, and focus-soft', () => {
+      it('focus token (--focus) achieves >= 4.5:1 on workspace and rail backgrounds', () => {
         const focus = parseColor(resolveToken(t, '--focus'));
         const surface = parseColor(resolveToken(t, '--bg-surface'));
         const canvas = parseColor(resolveToken(t, '--bg-canvas'));
@@ -196,6 +205,10 @@ describe('WCAG 2.x Contrast Audit for theme.css', () => {
           ['--bg-surface', surface],
           ['--bg-canvas', canvas],
           ['--focus-soft', focusSoft],
+          ['--bg-focus-tint', parseColor(t['--bg-focus-tint'])],
+          ['--rail-bg', parseColor(t['--rail-bg'])],
+          ['--rail-bg-end', parseColor(t['--rail-bg-end'])],
+          ['--rail-active', parseColor(t['--rail-active'])],
         ] as const) {
           const r = contrastRatio(focus, bg);
           assert.ok(
@@ -205,13 +218,13 @@ describe('WCAG 2.x Contrast Audit for theme.css', () => {
         }
       });
 
-      it('done circle (--done-solid with --on-accent icon >= 3.0:1) and --done-text (>= 4.5:1)', () => {
+      it('done buttons and completion text achieve >= 4.5:1', () => {
         const doneSolid = parseColor(resolveToken(t, '--done-solid'));
         const onAccent = parseColor(resolveToken(t, '--on-accent'));
-        const iconRatio = contrastRatio(onAccent, doneSolid);
+        const buttonRatio = contrastRatio(onAccent, doneSolid);
         assert.ok(
-          iconRatio >= 3.0,
-          `${theme.name} --on-accent on --done-solid (${t['--done-solid']}) = ${iconRatio.toFixed(2)}:1 < 3.0`
+          buttonRatio >= 4.5,
+          `${theme.name} --on-accent on --done-solid (${t['--done-solid']}) = ${buttonRatio.toFixed(2)}:1 < 4.5`
         );
 
         const doneText = parseColor(resolveToken(t, '--done-text'));

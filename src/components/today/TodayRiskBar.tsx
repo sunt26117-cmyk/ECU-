@@ -27,10 +27,10 @@ export function TodayRiskBar({
   return (
     <section
       aria-label="关键提醒与节点预警"
-      className={`rounded-xl border text-xs transition-colors ${
+      className={`border-t text-xs transition-colors ${
         hasFired
           ? 'border-[var(--sem-red)]/35 bg-[var(--sem-red-soft)]'
-          : 'border-[var(--sem-amber)]/35 bg-[var(--sem-amber-soft)]'
+          : 'border-[var(--border-hairline)]'
       }`}
     >
       <button
@@ -46,24 +46,7 @@ export function TodayRiskBar({
             <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[var(--sem-amber)]" />
           )}
           <span className="truncate text-[var(--text-primary)]">
-            <strong>需要处理：</strong>
-            <span>到期提醒 </span>
-            <span
-              className={`font-mono-num font-semibold ${
-                hasFired ? 'text-[var(--sem-red-text)]' : 'text-[var(--text-secondary)]'
-              }`}
-            >
-              {remCount}
-            </span>
-            <span className="mx-1.5 text-[var(--text-muted)]">·</span>
-            <span>临近节点 </span>
-            <span
-              className={`font-mono-num font-semibold ${
-                msCount > 0 ? 'text-[var(--sem-amber-text)]' : 'text-[var(--text-secondary)]'
-              }`}
-            >
-              {msCount}
-            </span>
+            {[hasFired && '到期提醒 ' + remCount, msCount > 0 && '临近节点 ' + msCount].filter(Boolean).join(' · ')}
           </span>
         </div>
 

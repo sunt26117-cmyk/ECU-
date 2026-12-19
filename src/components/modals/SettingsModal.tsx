@@ -566,7 +566,7 @@ export function SettingsModal() {
             <section className="rounded-lg border border-[var(--accent)]/25 bg-[var(--bg-active)]/50 p-4 space-y-2.5">
               <div>
                 <h3 className="t-section">
-                  下载本软件离线单文件（V26 HTML）
+                  下载本软件离线单文件（V27 HTML）
                 </h3>
                 <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
                   下载单个 HTML 文件到本地电脑，无需安装、无需联网，直接用 Chrome / Edge 双击即可 100% 离线长期使用，并支持无损导入 V12–V25 旧备份。
@@ -642,7 +642,7 @@ export function SettingsModal() {
                 className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-control)] px-3.5 py-2 text-[var(--text-primary)] hover:bg-[var(--bg-hover)] whitespace-nowrap"
               >
                 <Upload className="h-3.5 w-3.5" />
-                导入 V12–V26 JSON 备份
+                导入 V12–V27 JSON 备份
               </button>
             </div>
 

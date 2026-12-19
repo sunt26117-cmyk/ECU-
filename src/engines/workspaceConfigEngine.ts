@@ -14,8 +14,10 @@ import {
 import type {
   CustomEcrConfig,
   CustomVModelStageTemplate,
+  GuideRun,
   ProjectColorKey,
   ProjectProfile,
+  SceneGuide,
   VModelCheckItem,
   VModelCheckState,
   WorkspaceCustomConfig,
@@ -205,6 +207,65 @@ export function computeVModelStageStats(items: VModelCheckItem[]): VModelStageSt
 
 /* ── Project Lifecycle Transactions (Rename Cascade & Safe Migrate/Delete) ── */
 
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string');
+}
+
+function isGuideSnapshot(value: unknown): value is SceneGuide {
+  if (!value || typeof value !== 'object') return false;
+  const guide = value as Partial<SceneGuide>;
+  return (
+    typeof guide.id === 'string' &&
+    typeof guide.title === 'string' &&
+    typeof guide.purpose === 'string' &&
+    typeof guide.inputsNeeded === 'string' &&
+    typeof guide.outputsExpected === 'string' &&
+    typeof guide.updatedAt === 'string' &&
+    isStringArray(guide.categories) &&
+    isStringArray(guide.keywords) &&
+    isStringArray(guide.steps) &&
+    isStringArray(guide.whoToInvolve) &&
+    isStringArray(guide.commonPitfalls) &&
+    Array.isArray(guide.docs) &&
+    guide.docs.every((doc) => doc && typeof doc.id === 'string' && typeof doc.name === 'string')
+  );
+}
+
+function isGuideRun(value: unknown): value is GuideRun {
+  if (!value || typeof value !== 'object') return false;
+  const run = value as Partial<GuideRun>;
+  return (
+    typeof run.id === 'string' && run.id.length > 0 &&
+    typeof run.projectId === 'string' &&
+    typeof run.guideId === 'string' &&
+    isGuideSnapshot(run.snapshot) &&
+    Array.isArray(run.steps) &&
+    run.steps.every((step) =>
+      step && typeof step.id === 'string' && typeof step.text === 'string' && typeof step.done === 'boolean'
+    ) &&
+    Number.isInteger(run.activeIndex) &&
+    typeof run.startedAt === 'string' &&
+    typeof run.updatedAt === 'string' &&
+    (run.completedAt === undefined || typeof run.completedAt === 'string')
+  );
+}
+
+export function sanitizeGuideRuns(data: WorkspaceData): WorkspaceData {
+  if (data.guideRuns === undefined) return data;
+  if (!Array.isArray(data.guideRuns)) return { ...data, guideRuns: undefined };
+
+  const projectIds = new Set(data.projects.map((project) => project.id));
+  const seenRunIds = new Set<string>();
+  const guideRuns = data.guideRuns.filter((run) => {
+    if (!isGuideRun(run) || !projectIds.has(run.projectId) || seenRunIds.has(run.id)) {
+      return false;
+    }
+    seenRunIds.add(run.id);
+    return true;
+  });
+  return guideRuns.length === data.guideRuns.length ? data : { ...data, guideRuns };
+}
+
 export interface ProjectEntityCounts {
   workItems: number;
   decisions: number;
@@ -212,6 +273,7 @@ export interface ProjectEntityCounts {
   notes: number;
   prototypes: number;
   ecrHistory: number;
+  guideRuns: number;
   total: number;
 }
 
@@ -225,6 +287,8 @@ export function countProjectLinkedEntities(
   const notes = data.notes.filter((n) => n.project === projectName).length;
   const prototypes = data.prototypes.filter((p) => p.project === projectName).length;
   const ecrHistory = data.ecrHistory.filter((h) => h.project === projectName).length;
+  const projectId = data.projects.find((project) => project.name === projectName)?.id;
+  const guideRuns = data.guideRuns?.filter((run) => run.projectId === projectId).length ?? 0;
   return {
     workItems,
     decisions,
@@ -232,7 +296,8 @@ export function countProjectLinkedEntities(
     notes,
     prototypes,
     ecrHistory,
-    total: workItems + decisions + experiences + notes + prototypes + ecrHistory,
+    guideRuns,
+    total: workItems + decisions + experiences + notes + prototypes + ecrHistory + guideRuns,
   };
 }
 
@@ -256,12 +321,19 @@ export function renameProjectCascadePure(
 
   const nowIso = new Date().toISOString();
   const renamed = nextName !== oldName;
+  const nextId = patch.id ?? target.id;
+  const guideRuns = nextId === target.id
+    ? data.guideRuns
+    : data.guideRuns?.map((run) =>
+        run.projectId === target.id ? { ...run, projectId: nextId } : run
+      );
 
   const nextProjects = data.projects.map((p) =>
     p.name === oldName
       ? {
           ...p,
           ...patch,
+          id: nextId,
           name: nextName,
           updatedAt: nowIso,
         }
@@ -274,6 +346,7 @@ export function renameProjectCascadePure(
       nextData: {
         ...data,
         projects: nextProjects,
+        ...(guideRuns && { guideRuns }),
       },
     };
   }
@@ -298,6 +371,7 @@ export function renameProjectCascadePure(
     nextData: {
       ...data,
       projects: nextProjects,
+      ...(guideRuns && { guideRuns }),
       workItems: data.workItems.map((w) => {
         if (w.project !== oldName) return w;
         let nextSourceLink = w.sourceLink;
@@ -355,19 +429,16 @@ export function deleteProjectWithStrategyPure(
   if (data.projects.length <= 1) {
     return { ok: false, error: '至少需要保留 1 个项目，无法删除最后一个项目' };
   }
-  const exists = data.projects.some((p) => p.name === projectName);
-  if (!exists) return { ok: false, error: '未找到要删除的项目' };
+  const project = data.projects.find((p) => p.name === projectName);
+  if (!project) return { ok: false, error: '未找到要删除的项目' };
 
   const remainingProjects = data.projects.filter((p) => p.name !== projectName);
 
-  if (strategy.mode === 'migrate') {
-    if (
-      !strategy.targetProject ||
-      strategy.targetProject === projectName ||
-      !remainingProjects.some((p) => p.name === strategy.targetProject)
-    ) {
-      return { ok: false, error: '请选择有效的目标迁移项目' };
-    }
+  const destination = strategy.mode === 'migrate'
+    ? remainingProjects.find((p) => p.name === strategy.targetProject)
+    : undefined;
+  if (strategy.mode === 'migrate' && (!strategy.targetProject || !destination)) {
+    return { ok: false, error: '请选择有效的目标迁移项目' };
   }
 
   const nextVmProjects = { ...data.vmProjects };
@@ -387,13 +458,17 @@ export function deleteProjectWithStrategyPure(
         : remainingProjects[0].name
       : data.settings.activeProject;
 
-  if (strategy.mode === 'migrate') {
-    const dest = strategy.targetProject;
+  if (destination) {
+    const dest = destination.name;
+    const guideRuns = data.guideRuns?.map((run) =>
+      run.projectId === project.id ? { ...run, projectId: destination.id } : run
+    );
     return {
       ok: true,
       nextData: {
         ...data,
         projects: remainingProjects,
+        ...(guideRuns && { guideRuns }),
         workItems: data.workItems.map((w) =>
           w.project === projectName ? { ...w, project: dest } : w
         ),
@@ -423,6 +498,7 @@ export function deleteProjectWithStrategyPure(
   }
 
   // mode === 'deleteAll'
+  const guideRuns = data.guideRuns?.filter((run) => run.projectId !== project.id);
   const removedWorkItemIds = new Set(
     data.workItems.filter((w) => w.project === projectName).map((w) => w.id)
   );
@@ -439,6 +515,7 @@ export function deleteProjectWithStrategyPure(
     nextData: {
       ...data,
       projects: remainingProjects,
+      ...(guideRuns && { guideRuns }),
       workItems: data.workItems
         .filter((w) => w.project !== projectName)
         .map((w) => {
@@ -566,9 +643,11 @@ export function clearSampleDataPure(data: WorkspaceData): {
     ...nextProtos.map((p) => p.project),
     ...nextEcrHist.map((h) => h.project),
   ]);
+  const projectIdsWithGuideRuns = new Set(data.guideRuns?.map((run) => run.projectId));
 
   let nextProjects = data.projects.filter(
-    (p) => !isSampleProj(p.id, p.isSample) || projectsWithUserData.has(p.name)
+    (p) => !isSampleProj(p.id, p.isSample) || projectsWithUserData.has(p.name) ||
+      projectIdsWithGuideRuns.has(p.id)
   );
 
   // Always keep at least 1 clean default project if all projects were empty sample projects

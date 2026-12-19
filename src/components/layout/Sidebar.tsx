@@ -63,22 +63,22 @@ export function Sidebar() {
 
   return (
     <>
-      {/* Desktop High-Contrast Dark Slate Sidebar (4-Entry Navigation) */}
+      {/* Desktop navigation */}
       <aside
         aria-label="主导航栏"
-        className={`hidden md:flex flex-col border-r border-[var(--rail-border)] bg-gradient-to-b from-[var(--rail-bg)] to-[var(--rail-bg-end)] text-[var(--rail-text)] shrink-0 transition-[width] duration-150 ${
-          collapsed ? 'w-[64px]' : 'w-[196px]'
+        className={`workbench-rail hidden md:flex flex-col border-r border-[var(--rail-border)] bg-gradient-to-b from-[var(--rail-bg)] to-[var(--rail-bg-end)] text-[var(--rail-text)] shrink-0 transition-[width] duration-150 ${
+          collapsed ? 'w-[64px]' : 'w-[208px]'
         }`}
       >
         {/* Minimal Brand Header */}
         <div
           className={`flex items-center ${
             collapsed ? 'justify-center px-2' : 'justify-between px-4'
-          } h-14 border-b border-[var(--rail-border)]`}
+          } h-16`}
         >
           {!collapsed && (
             <div className="min-w-0">
-              <div className="text-[14px] font-semibold tracking-tight text-[var(--rail-text)] whitespace-nowrap truncate">
+              <div className="text-[15px] font-semibold tracking-tight text-[var(--rail-text)] whitespace-nowrap truncate">
                 ECU 工作台
               </div>
               <div className="text-[12px] text-[var(--rail-text-subtle)] whitespace-nowrap truncate">
@@ -102,7 +102,7 @@ export function Sidebar() {
         </div>
 
         {/* 4 Main Navigation Entries */}
-        <nav className="flex-1 p-2.5 space-y-1">
+        <nav className="flex-1 px-3 py-2 space-y-1">
           {NAV_ITEMS.map((nav) => {
             const Icon = nav.icon;
             const active = isItemActive(nav.id);
@@ -111,13 +111,14 @@ export function Sidebar() {
                 key={nav.id}
                 type="button"
                 onClick={() => handleSelectNav(nav.id)}
+                aria-label={collapsed ? nav.label : undefined}
                 title={collapsed ? nav.label : undefined}
                 aria-current={active ? 'page' : undefined}
                 className={`relative flex w-full items-center ${
                   collapsed ? 'justify-center px-2' : 'gap-2.5 px-3'
-                } py-2 rounded-lg text-[13px] transition-colors whitespace-nowrap ${
+                } min-h-10 py-2 rounded-lg text-sm transition-colors whitespace-nowrap ${
                   active
-                    ? 'bg-[var(--rail-active)] text-[var(--on-accent)] font-semibold shadow-sm'
+                    ? 'bg-[var(--rail-active)] text-[var(--rail-accent)] font-semibold'
                     : 'text-[var(--rail-text-muted)] hover:bg-[var(--rail-hover)] hover:text-[var(--rail-text)]'
                 }`}
               >
@@ -171,7 +172,7 @@ export function Sidebar() {
               {backupOverdue && (
                 <span
                   aria-label="建议备份"
-                  className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-[var(--rail-badge-amber)]"
+                  className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-[var(--sem-amber-text)]"
                 />
               )}
             </span>
@@ -202,7 +203,7 @@ export function Sidebar() {
         onClick={requestQuickCapture}
         aria-label="快速记一件事"
         title="快速记一件事"
-        className="fixed right-4 bottom-20 z-30 flex md:hidden h-11 w-11 items-center justify-center rounded-full bg-[var(--accent-solid)] text-[var(--on-accent)] shadow-[var(--shadow-modal)] hover:bg-[var(--accent-hover)] active:scale-95 transition-transform"
+        className="fixed right-4 bottom-20 z-30 flex md:hidden h-11 w-11 items-center justify-center rounded-full bg-[var(--accent-solid)] text-[var(--on-accent)] shadow-[var(--shadow-modal)] hover:bg-[var(--accent-solid-hover)] active:scale-95 transition-transform"
       >
         <Plus className="h-5 w-5" />
       </button>
@@ -210,7 +211,7 @@ export function Sidebar() {
       {/* Mobile Bottom Navigation Bar */}
       <nav
         aria-label="移动端导航"
-        className="fixed bottom-0 inset-x-0 z-30 flex md:hidden items-center justify-around border-t border-[var(--rail-border)] bg-[var(--rail-bg)] px-1 py-1.5"
+        className="workbench-rail fixed bottom-0 inset-x-0 z-30 flex md:hidden items-center justify-around border-t border-[var(--rail-border)] bg-[var(--rail-bg)] px-1 py-1.5"
       >
         {NAV_ITEMS.map((nav) => {
           const Icon = nav.icon;
@@ -223,7 +224,7 @@ export function Sidebar() {
               aria-current={active ? 'page' : undefined}
               className={`flex flex-col items-center gap-0.5 px-2 py-1 rounded-md text-xs whitespace-nowrap ${
                 active
-                  ? 'text-[var(--rail-accent)] font-semibold'
+                  ? 'bg-[var(--rail-active)] text-[var(--rail-accent)] font-semibold'
                   : 'text-[var(--rail-text-subtle)]'
               }`}
             >
@@ -241,7 +242,7 @@ export function Sidebar() {
           <Settings className="h-4 w-4" />
           <span>设置</span>
           {backupOverdue && (
-            <span className="absolute right-1.5 top-1 h-1.5 w-1.5 rounded-full bg-[var(--rail-badge-amber)]" />
+            <span className="absolute right-1.5 top-1 h-1.5 w-1.5 rounded-full bg-[var(--sem-amber-text)]" />
           )}
         </button>
       </nav>
