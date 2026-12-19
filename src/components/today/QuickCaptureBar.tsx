@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { FileText, Image as ImageIcon, Moon, Plus, Search, X } from 'lucide-react';
 import { parseQuickCaptureInput } from '../../engines/reminderEngine';
-import { getProjectColorVar } from '../../engines/workspaceConfigEngine';
+import { getProjectColorKey } from '../../engines/workspaceConfigEngine';
 import { fileToDataUrl, storeBrowserFile } from '../../storage/idbFiles';
 import { useWorkspace } from '../../store/useWorkspaceStore';
 import type { AttachmentMeta, WorkItemKind } from '../../types/schema';
+import { ProjectMark } from '../common/ProjectMark';
 
 interface PastedPreview {
   meta: AttachmentMeta;
@@ -69,7 +70,7 @@ export function QuickCaptureBar({
       ? projectFilter
       : data.settings.activeProject || data.projects[0]?.name || 'E68');
 
-  const targetProjColor = getProjectColorVar(targetProject, data.projects);
+  const targetProjColorKey = getProjectColorKey(targetProject, data.projects);
 
   const handlePaste = async (e: React.ClipboardEvent<HTMLInputElement>) => {
     const items = Array.from(e.clipboardData?.items ?? []);
@@ -178,11 +179,8 @@ export function QuickCaptureBar({
           </div>
 
           {/* Target Project Selector */}
-          <div className="inline-flex items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2 py-0.5 shrink-0">
-            <span
-              className="h-2 w-2 rounded-full shrink-0"
-              style={{ backgroundColor: targetProjColor }}
-            />
+          <div className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2 py-0.5 shrink-0">
+            <ProjectMark colorKey={targetProjColorKey} />
             <select
               aria-label="快捷录入目标项目"
               value={targetProject}
@@ -269,11 +267,8 @@ export function QuickCaptureBar({
           <div className="flex items-center gap-1.5 min-w-0">
             <span>将创建：{KIND_LABELS[captureKind]}</span>
             <span aria-hidden="true">·</span>
-            <span className="inline-flex items-center gap-1 font-medium text-[var(--text-secondary)]">
-              <span
-                className="h-2 w-2 rounded-full"
-                style={{ backgroundColor: targetProjColor }}
-              />
+            <span className="inline-flex items-center gap-1.5 font-medium text-[var(--text-secondary)]">
+              <ProjectMark colorKey={targetProjColorKey} />
               {targetProject}
             </span>
             {parsedInline.timeLabel && (

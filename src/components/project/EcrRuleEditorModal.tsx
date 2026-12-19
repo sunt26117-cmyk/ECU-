@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, RotateCcw, Save, Trash2, X } from 'lucide-react';
+import { Plus, RotateCcw, Save, Trash2 } from 'lucide-react';
 import {
   getDefaultEcrConfig,
   resolveEcrConfig,
@@ -12,6 +12,7 @@ import type {
   EcrStageConfig,
   EcrTriggerConfig,
 } from '../../types/schema';
+import { Dialog } from '../common/Dialog';
 
 interface EcrRuleEditorModalProps {
   open: boolean;
@@ -67,15 +68,6 @@ export function EcrRuleEditorModal({ open, onClose }: EcrRuleEditorModalProps) {
     setSelectedRoleIdx(0);
     setConfirmResetArmed(false);
   }, [open, data.customConfig]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -250,36 +242,15 @@ export function EcrRuleEditorModal({ open, onClose }: EcrRuleEditorModalProps) {
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label="编辑 ECR 变更规则与影响矩阵"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="自定义 ECR 变更规则与影响矩阵"
+      subtitle="所有阶段、触发事件、必更交付物矩阵及协同角色均可按公司流程自由调整，实时同步至工作台与任务抽屉"
+      size="xl"
+      dismissOnScrim={false}
+      closeLabel="关闭 ECR 规则编辑器"
     >
-      <div className="flex w-full max-w-[960px] max-h-[88vh] flex-col rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-xl">
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-5 py-4 shrink-0">
-          <div>
-            <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-              自定义 ECR 变更规则与影响矩阵
-            </h2>
-            <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-              所有阶段、触发事件、必更交付物矩阵及协同角色均可按公司流程自由调整，实时同步至工作台与任务抽屉
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="关闭 ECR 规则编辑器"
-            className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
         {/* Tab Bar */}
         <div className="flex items-center gap-1 border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-5 py-2 shrink-0 overflow-x-auto">
           {(
@@ -764,7 +735,6 @@ export function EcrRuleEditorModal({ open, onClose }: EcrRuleEditorModalProps) {
             </button>
           </div>
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }

@@ -147,7 +147,7 @@ export function EcrSandboxPanel({ project }: EcrSandboxPanelProps) {
                   }`}
                 />
                 <span
-                  className={`text-[11px] ${
+                  className={`text-xs ${
                     costLevel === seg.level
                       ? 'font-semibold text-[var(--text-primary)]'
                       : 'text-[var(--text-muted)]'

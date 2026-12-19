@@ -3,9 +3,11 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Compass,
   Crosshair,
   PanelRightOpen,
   Sparkles,
+  Star,
   X,
 } from 'lucide-react';
 import { computeMilestoneWarnings } from '../../engines/contextAdvisor';
@@ -14,13 +16,17 @@ import {
   recommendTodayTop3,
   scoreWorkItemForToday,
 } from '../../engines/priorityScorer';
-import { getProjectColorVar } from '../../engines/workspaceConfigEngine';
+import { formatReminderClock } from '../../engines/reminderEngine';
+import { getProjectColorKey } from '../../engines/workspaceConfigEngine';
 import { isEditableEventTarget, useWorkspace } from '../../store/useWorkspaceStore';
 import type { WorkItem } from '../../types/schema';
+import { EmptyState } from '../common/EmptyState';
+import { ProjectMark } from '../common/ProjectMark';
 import { WorkItemRow } from '../common/WorkItemRow';
 import { QuickCaptureBar } from '../today/QuickCaptureBar';
-import { TodayInlineQuickEdit } from '../today/TodayInlineQuickEdit';
 import { TodayRiskBar } from '../today/TodayRiskBar';
+
+const ACTIONABLE_PREVIEW = 5;
 
 /** Shared predicate so filter count and Waiting & Commitments group always match 100%. */
 export function isWaitingOrCommitmentItem(item: WorkItem): boolean {
@@ -37,6 +43,7 @@ export function TodayView() {
     todayDate,
     selectedItemId,
     selectItem,
+    requestFocusField,
     toggleCompleteWorkItem,
     toggleFocusForDate,
     setFocusIdsForDate,
@@ -49,19 +56,19 @@ export function TodayView() {
     firedReminders,
     setReminderModalDismissed,
     setActiveTab,
+    openMindQuickMode,
     setActiveProject,
     showNotice,
   } = useWorkspace();
 
   const [projectFilter, setProjectFilter] = useState<string>('ALL');
-  const [pinnedProject, setPinnedProject] = useState<string | null>(null);
-  const [filterMode, setFilterMode] = useState<'all' | 'reminders' | 'waiting'>('all');
-  const [focusOnly, setFocusOnly] = useState(false);
+  const [filterMode, setFilterMode] = useState<'all' | 'focus' | 'reminders' | 'waiting'>(
+    'all'
+  );
+  const [showAllActionable, setShowAllActionable] = useState(false);
   const [waitingCollapsed, setWaitingCollapsed] = useState(false);
   const [recommendOpen, setRecommendOpen] = useState(false);
   const [kbCursorId, setKbCursorId] = useState<string | null>(null);
-  const [inlineEditId, setInlineEditId] = useState<string | null>(null);
-  const [inlineAutoFocus, setInlineAutoFocus] = useState(false);
   const [kbReminderId, setKbReminderId] = useState<string | null>(null);
 
   const rowButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -98,13 +105,34 @@ export function TodayView() {
     });
   }, [data.workItems, projectFilter, filterMode]);
 
+  const doneTodayCount = useMemo(
+    () =>
+      data.workItems.filter(
+        (w) =>
+          !w.archived &&
+          (w.status === '已完成' || w.status === '已关闭') &&
+          w.doneDate === todayDate &&
+          (projectFilter === 'ALL' || w.project === projectFilter)
+      ).length,
+    [data.workItems, todayDate, projectFilter]
+  );
+
+  const nextReminderClock = useMemo(() => {
+    let earliest: string | null = null;
+    for (const item of activeItems) {
+      for (const r of item.reminders) {
+        if (r.status === 'scheduled') {
+          if (!earliest || r.triggerAt < earliest) {
+            earliest = r.triggerAt;
+          }
+        }
+      }
+    }
+    return earliest ? formatReminderClock(earliest) : null;
+  }, [activeItems]);
+
   const sortForToday = (list: typeof activeItems) => {
     return [...list].sort((a, b) => {
-      if (pinnedProject) {
-        const aPin = a.project === pinnedProject ? 1 : 0;
-        const bPin = b.project === pinnedProject ? 1 : 0;
-        if (aPin !== bPin) return bPin - aPin;
-      }
       const aUrg = a.reminders.some((r) => r.status === 'fired' && r.level === 'urgent') ? 1 : 0;
       const bUrg = b.reminders.some((r) => r.status === 'fired' && r.level === 'urgent') ? 1 : 0;
       if (aUrg !== bUrg) return bUrg - aUrg;
@@ -116,7 +144,7 @@ export function TodayView() {
 
   const focusItems = useMemo(
     () => sortForToday(activeItems.filter((w) => todayFocusIds.includes(w.id))),
-    [activeItems, todayFocusIds, data.workItems, pinnedProject]
+    [activeItems, todayFocusIds, data.workItems]
   );
 
   const { actionableNow, waitingAndCommitments } = useMemo(() => {
@@ -136,27 +164,33 @@ export function TodayView() {
       actionableNow: sortForToday(actionable),
       waitingAndCommitments: sortForToday(waiting),
     };
-  }, [activeItems, todayFocusIds, data.workItems, pinnedProject]);
+  }, [activeItems, todayFocusIds, data.workItems]);
 
-  const hasFocusDeNoise = focusItems.length > 0;
-  const topFocusAnchor = focusItems[0] ?? null;
+  const shouldFoldActionable =
+    filterMode === 'all' &&
+    projectFilter === 'ALL' &&
+    !showAllActionable &&
+    actionableNow.length > ACTIONABLE_PREVIEW;
+
+  const visibleActionable = shouldFoldActionable
+    ? actionableNow.slice(0, ACTIONABLE_PREVIEW)
+    : actionableNow;
+
+  const hiddenActionableCount = actionableNow.length - visibleActionable.length;
+
+  const heroFocusItem = focusItems[0] ?? null;
+  const secondaryFocusItems = focusItems.slice(1);
 
   const visibleOrderedIds = useMemo(() => {
     const ids = focusItems.map((i) => i.id);
-    if (!focusOnly) {
-      ids.push(...actionableNow.map((i) => i.id));
+    if (filterMode !== 'focus') {
+      ids.push(...visibleActionable.map((i) => i.id));
       if (!waitingCollapsed) {
         ids.push(...waitingAndCommitments.map((i) => i.id));
       }
     }
     return ids;
-  }, [focusItems, actionableNow, waitingAndCommitments, focusOnly, waitingCollapsed]);
-
-  useEffect(() => {
-    if (inlineEditId && !visibleOrderedIds.includes(inlineEditId)) {
-      setInlineEditId(null);
-    }
-  }, [inlineEditId, visibleOrderedIds]);
+  }, [focusItems, visibleActionable, waitingAndCommitments, filterMode, waitingCollapsed]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -196,17 +230,13 @@ export function TodayView() {
       }
 
       const activeId =
-        kbCursorId && visibleOrderedIds.includes(kbCursorId)
-          ? kbCursorId
-          : inlineEditId && visibleOrderedIds.includes(inlineEditId)
-          ? inlineEditId
-          : null;
+        kbCursorId && visibleOrderedIds.includes(kbCursorId) ? kbCursorId : null;
       if (!activeId) return;
 
       if (key === 'e') {
         e.preventDefault();
-        setInlineAutoFocus(true);
-        setInlineEditId(activeId);
+        selectItem(activeId);
+        requestFocusField(activeId, 'title');
       } else if (key === 'enter') {
         e.preventDefault();
         selectItem(activeId);
@@ -223,9 +253,6 @@ export function TodayView() {
         if (kbReminderId) {
           e.preventDefault();
           setKbReminderId(null);
-        } else if (inlineEditId) {
-          e.preventDefault();
-          setInlineEditId(null);
         }
       }
     };
@@ -235,10 +262,10 @@ export function TodayView() {
   }, [
     visibleOrderedIds,
     kbCursorId,
-    inlineEditId,
     kbReminderId,
     todayDate,
     selectItem,
+    requestFocusField,
     toggleCompleteWorkItem,
     toggleFocusForDate,
     commandPaletteOpen,
@@ -275,58 +302,46 @@ export function TodayView() {
     [data.workItems, projectFilter]
   );
 
-  const handleTogglePinProject = (projName: string) => {
-    setPinnedProject((prev) => (prev === projName ? null : projName));
-  };
-
-  const renderRowWithInlineEdit = (item: WorkItem, isFocus: boolean, dimmed: boolean) => {
-    const isInlineOpen = inlineEditId === item.id;
+  const renderRow = (item: WorkItem, isFocus: boolean) => {
     const activeCursorId = kbCursorId ?? visibleOrderedIds[0] ?? null;
-    const pColor = getProjectColorVar(item.project, data.projects);
+    const pColorKey = getProjectColorKey(item.project, data.projects);
     return (
-      <div key={item.id}>
-        <WorkItemRow
-          item={item}
-          selected={selectedItemId === item.id || isInlineOpen}
-          keyboardFocused={kbCursorId === item.id}
-          isFocus={isFocus}
-          dimmed={dimmed}
-          projectColorVar={pColor}
-          rovingTabIndex={activeCursorId === item.id ? 0 : -1}
-          forceReminderOpen={kbReminderId === item.id}
-          onCloseReminder={() => setKbReminderId(null)}
-          rowButtonRef={(el) => {
-            rowButtonRefs.current[item.id] = el;
-          }}
-          downstreamCount={countDownstreamDependents(item.id, data.workItems)}
-          onSelect={() => {
-            setKbCursorId(item.id);
-            setInlineAutoFocus(false);
-            setInlineEditId((prev) => (prev === item.id ? null : item.id));
-          }}
-          onOpenDetail={() => {
-            setKbCursorId(item.id);
-            selectItem(item.id);
-          }}
-          onClickProject={handleTogglePinProject}
-          onDoubleClick={() => {
-            setKbCursorId(item.id);
-            selectItem(item.id);
-          }}
-          onToggleComplete={() => toggleCompleteWorkItem(item.id)}
-          onToggleFocus={() => toggleFocusForDate(todayDate, item.id)}
-        />
-        {isInlineOpen && (
-          <TodayInlineQuickEdit
-            item={item}
-            autoFocusStep={inlineAutoFocus}
-            onOpenFullDrawer={() => selectItem(item.id)}
-            onClose={() => setInlineEditId(null)}
-          />
-        )}
-      </div>
+      <WorkItemRow
+        key={item.id}
+        item={item}
+        selected={selectedItemId === item.id}
+        keyboardFocused={kbCursorId === item.id}
+        isFocus={isFocus}
+        projectColorKey={pColorKey}
+        rovingTabIndex={activeCursorId === item.id ? 0 : -1}
+        forceReminderOpen={kbReminderId === item.id}
+        onCloseReminder={() => setKbReminderId(null)}
+        rowButtonRef={(el) => {
+          rowButtonRefs.current[item.id] = el;
+        }}
+        downstreamCount={countDownstreamDependents(item.id, data.workItems)}
+        onSelect={() => {
+          setKbCursorId(item.id);
+          selectItem(item.id);
+        }}
+        onOpenDetail={() => {
+          setKbCursorId(item.id);
+          selectItem(item.id);
+        }}
+        onToggleComplete={() => toggleCompleteWorkItem(item.id)}
+        onToggleFocus={() => toggleFocusForDate(todayDate, item.id)}
+      />
     );
   };
+
+  const heroUrgent = heroFocusItem?.reminders.some(
+    (r) => r.status === 'fired' && r.level === 'urgent'
+  );
+  const heroSelected = Boolean(heroFocusItem && selectedItemId === heroFocusItem.id);
+  const heroKbFocused = Boolean(heroFocusItem && kbCursorId === heroFocusItem.id);
+  const heroDownstream = heroFocusItem
+    ? countDownstreamDependents(heroFocusItem.id, data.workItems)
+    : 0;
 
   return (
     <div className="mx-auto w-full max-w-[940px] px-4 sm:px-7 py-5 pb-36 md:pb-10 space-y-5">
@@ -337,81 +352,62 @@ export function TodayView() {
           isEveningWindow={isEveningWindow}
         />
 
-        {/* Date Heading + Compact Filter Strip */}
+        {/* Date Heading + Compact Summary + Merged 4-Way Filter Strip + 卡住了 Entry */}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-          <div className="flex flex-wrap items-baseline gap-2.5">
-            <h1 className="text-xl font-semibold tracking-tight text-[var(--text-primary)]">
-              今天
-            </h1>
-            <span className="text-xs font-mono-num text-[var(--text-muted)]">
-              {todayDate}
-            </span>
-            {pinnedProject && (
-              <button
-                type="button"
-                onClick={() => setPinnedProject(null)}
-                className="inline-flex items-center gap-1 rounded-md border border-[var(--accent)]/35 bg-[var(--accent-soft)] px-2 py-0.5 text-xs font-medium text-[var(--accent)] hover:opacity-90"
-              >
-                <span
-                  className="h-2 w-2 rounded-full"
-                  style={{
-                    backgroundColor: getProjectColorVar(pinnedProject, data.projects),
-                  }}
-                />
-                <span>已聚拢：{pinnedProject}</span>
-                <X className="h-3 w-3" />
-              </button>
-            )}
+          <div className="space-y-0.5">
+            <div className="flex flex-wrap items-baseline gap-2.5">
+              <h1 className="t-page text-[var(--text-primary)]">今天</h1>
+              <span className="text-xs font-mono-num text-[var(--text-muted)]">
+                {todayDate}
+              </span>
+            </div>
+            <p className="text-xs font-mono-num text-[var(--text-muted)]">
+              剩 {activeItems.length} 项 · 今日已完成 {doneTodayCount} 项
+              {nextReminderClock ? ` · 下次提醒 ${nextReminderClock}` : ''}
+            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
-            <div className="flex items-center rounded-lg bg-[var(--bg-subtle)] p-0.5">
-              <button
-                type="button"
-                onClick={() => setFilterMode('all')}
-                className={`rounded-md px-2.5 py-1 transition-colors whitespace-nowrap ${
-                  filterMode === 'all'
-                    ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] font-medium shadow-xs'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                全部
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  setFilterMode(filterMode === 'reminders' ? 'all' : 'reminders')
-                }
-                className={`rounded-md px-2.5 py-1 transition-colors whitespace-nowrap ${
-                  filterMode === 'reminders'
-                    ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] font-medium shadow-xs'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                提醒{firedReminders.length > 0 ? ` (${firedReminders.length})` : ''}
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  setFilterMode(filterMode === 'waiting' ? 'all' : 'waiting')
-                }
-                className={`rounded-md px-2.5 py-1 transition-colors whitespace-nowrap ${
-                  filterMode === 'waiting'
-                    ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] font-medium shadow-xs'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                等待与承诺 ({waitingCount})
-              </button>
+            <div
+              role="tablist"
+              aria-label="今日视图筛选"
+              className="flex items-center rounded-lg bg-[var(--bg-subtle)] p-0.5"
+            >
+              {(
+                [
+                  { id: 'all', label: '全部' },
+                  { id: 'focus', label: `重点 (${focusItems.length})` },
+                  {
+                    id: 'reminders',
+                    label:
+                      firedReminders.length > 0
+                        ? `提醒 (${firedReminders.length})`
+                        : '提醒',
+                  },
+                  { id: 'waiting', label: `等待 (${waitingCount})` },
+                ] as const
+              ).map((seg) => (
+                <button
+                  key={seg.id}
+                  role="tab"
+                  type="button"
+                  aria-selected={filterMode === seg.id}
+                  onClick={() => setFilterMode(seg.id)}
+                  className={`rounded-md px-2.5 py-1 transition-colors whitespace-nowrap ${
+                    filterMode === seg.id
+                      ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] font-medium shadow-xs'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {seg.label}
+                </button>
+              ))}
             </div>
 
             <select
               aria-label="按项目筛选"
               value={projectFilter}
-              onChange={(e) => {
-                setProjectFilter(e.target.value);
-                setPinnedProject(null);
-              }}
+              onChange={(e) => setProjectFilter(e.target.value)}
               className="workbench-select workbench-select-auto py-1"
             >
               <option value="ALL">全部项目</option>
@@ -421,11 +417,21 @@ export function TodayView() {
                 </option>
               ))}
             </select>
+
+            <button
+              type="button"
+              onClick={openMindQuickMode}
+              title="30 秒快速理清当前卡点并转成下一步行动"
+              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors whitespace-nowrap"
+            >
+              <Compass className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+              卡住了
+            </button>
           </div>
         </div>
       </header>
 
-      {/* 2. Top Risk Warning Slot */}
+      {/* 2. Merged Single Risk Warning Bar */}
       <TodayRiskBar
         firedReminders={firedReminders}
         milestoneWarnings={milestoneWarnings}
@@ -436,79 +442,24 @@ export function TodayView() {
         }}
       />
 
-      {/* 2.5 Restrained Current Focus Anchor Bar (calm surface, mobile-friendly 2-row reflow) */}
-      {topFocusAnchor && (
-        <div className="workbench-card flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 border-[var(--accent)]/25 bg-[var(--bg-focus-tint)]/70 px-3.5 py-2.5 text-xs">
-          <div className="flex items-start sm:items-center gap-2 min-w-0 flex-1">
-            <span className="inline-flex items-center gap-1 font-semibold text-[var(--accent)] shrink-0 mt-0.5 sm:mt-0">
-              <Crosshair className="h-3.5 w-3.5" />
-              当前聚焦
-            </span>
-            <span className="text-[var(--border-strong)] hidden sm:inline">|</span>
-            <div className="min-w-0 flex-1">
-              <span className="font-medium text-[var(--text-primary)] sm:truncate sm:block">
-                {topFocusAnchor.title}
-              </span>
-              {topFocusAnchor.resume.firstStepBack && (
-                <span className="hidden md:block truncate text-[var(--text-secondary)] mt-0.5">
-                  下一步：{topFocusAnchor.resume.firstStepBack}
-                </span>
-              )}
-            </div>
-          </div>
-          <div className="flex items-center justify-end gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => selectItem(topFocusAnchor.id)}
-              className="inline-flex items-center gap-1 rounded-md border border-[var(--border-control)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)] whitespace-nowrap"
-            >
-              <PanelRightOpen className="h-3.5 w-3.5" />
-              详情
-            </button>
-            <button
-              type="button"
-              onClick={() => toggleCompleteWorkItem(topFocusAnchor.id)}
-              className="inline-flex items-center gap-1 rounded-md bg-[var(--accent-solid)] px-2.5 py-1 text-xs font-medium text-[var(--on-accent)] hover:brightness-[0.92] whitespace-nowrap"
-            >
-              <Check className="h-3.5 w-3.5" />
-              完成
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* 3. Today Focus Section */}
+      {/* 3. Today Focus Section (Hero Card for #1 + Rows for rest) */}
       <section aria-label="今日重点" className="space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <h2 className="text-xs font-semibold text-[var(--text-secondary)]">
-              今日重点
-            </h2>
-            <span className="text-xs font-mono-num text-[var(--text-muted)]">
+            <h2 className="t-section">今日重点</h2>
+            <span className="rounded-full bg-[var(--bg-subtle)] px-1.5 text-xs font-mono-num text-[var(--text-muted)]">
               {focusItems.length}
             </span>
           </div>
 
-          <div className="flex items-center gap-3 text-xs">
-            <button
-              type="button"
-              onClick={() => setRecommendOpen((v) => !v)}
-              className="inline-flex items-center gap-1 font-medium text-[var(--accent)] hover:text-[var(--accent-hover)] whitespace-nowrap"
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              帮我排一下今天
-            </button>
-
-            <label className="inline-flex items-center gap-1.5 text-[var(--text-muted)] cursor-pointer select-none whitespace-nowrap">
-              <input
-                type="checkbox"
-                checked={focusOnly}
-                onChange={(e) => setFocusOnly(e.target.checked)}
-                className="rounded accent-[var(--accent)]"
-              />
-              <span>仅看重点</span>
-            </label>
-          </div>
+          <button
+            type="button"
+            onClick={() => setRecommendOpen((v) => !v)}
+            className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent)] hover:text-[var(--accent-hover)] whitespace-nowrap"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            帮我排一下今天
+          </button>
         </div>
 
         {/* Deterministic Local Priority Recommender Panel */}
@@ -588,46 +539,170 @@ export function TodayView() {
           </div>
         )}
 
-        {/* Focus List */}
-        <div className="workbench-card divide-y divide-[var(--border-hairline)] overflow-hidden">
-          {focusItems.length === 0 ? (
-            <div className="px-4 py-6 text-center text-xs text-[var(--text-muted)]">
-              今日尚未锁定重点。可点击右上角「帮我排一下今天」，或在下方事项悬停点亮 ★。
-            </div>
-          ) : (
-            focusItems.map((item) => renderRowWithInlineEdit(item, true, false))
-          )}
-        </div>
+        {/* Focus Empty State with Action */}
+        {focusItems.length === 0 ? (
+          <EmptyState
+            text="今日尚未锁定重点"
+            subtext="可让工作台按节点风险排出建议，或在下方事项点亮 ★。"
+            actionLabel="帮我排一下今天"
+            onAction={() => setRecommendOpen(true)}
+          />
+        ) : (
+          <div className="space-y-2.5">
+            {/* Hero Focus Card for focusItems[0] */}
+            {heroFocusItem && (
+              <div
+                className={`workbench-card relative overflow-hidden p-4 transition-colors ${
+                  heroSelected
+                    ? 'bg-[var(--bg-active)] border-[var(--accent)]/45'
+                    : heroKbFocused
+                    ? heroUrgent
+                      ? 'bg-[var(--bg-hover)] ring-1 ring-inset ring-[var(--accent)]/50'
+                      : 'bg-[var(--bg-hover)] before:absolute before:left-0 before:inset-y-1 before:w-[2px] before:rounded before:bg-[var(--accent)]'
+                    : 'bg-[var(--bg-surface)]'
+                } ${
+                  heroUrgent
+                    ? 'before:absolute before:left-0 before:inset-y-0 before:w-[3px] before:bg-[var(--sem-red)]'
+                    : ''
+                }`}
+              >
+                <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+                  <button
+                    ref={(el) => {
+                      rowButtonRefs.current[heroFocusItem.id] = el;
+                    }}
+                    type="button"
+                    tabIndex={
+                      (kbCursorId ?? visibleOrderedIds[0]) === heroFocusItem.id ? 0 : -1
+                    }
+                    onClick={() => {
+                      setKbCursorId(heroFocusItem.id);
+                      selectItem(heroFocusItem.id);
+                    }}
+                    className="min-w-0 flex-1 text-left focus-visible:outline-none space-y-1.5"
+                  >
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="inline-flex items-center gap-1 font-semibold text-[var(--focus)]">
+                        <Crosshair className="h-3.5 w-3.5" />
+                        当前聚焦
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 text-[var(--text-secondary)]">
+                        <ProjectMark
+                          colorKey={getProjectColorKey(
+                            heroFocusItem.project,
+                            data.projects
+                          )}
+                        />
+                        <span>{heroFocusItem.project}</span>
+                      </span>
+                      {(heroFocusItem.priority === 'P0' ||
+                        heroFocusItem.risk === 'Critical') && (
+                        <span className="font-mono-num font-semibold text-[var(--sem-red-text)]">
+                          {heroFocusItem.priority === 'P0' ? 'P0' : '高危'}
+                        </span>
+                      )}
+                      {heroFocusItem.isMilestoneBlocker && (
+                        <span className="text-[var(--text-muted)]">
+                          · 影响关键节点
+                          {heroDownstream > 0 ? `（阻塞 ${heroDownstream} 项）` : ''}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="text-[16px] font-semibold leading-snug text-[var(--text-primary)]">
+                      {heroFocusItem.title}
+                    </div>
+
+                    {heroFocusItem.resume.firstStepBack && (
+                      <p className="truncate text-xs text-[var(--text-secondary)]">
+                        下一步：{heroFocusItem.resume.firstStepBack}
+                      </p>
+                    )}
+                  </button>
+
+                  <div className="flex items-center justify-end gap-1.5 shrink-0 sm:pt-1">
+                    <button
+                      type="button"
+                      onClick={() => toggleFocusForDate(todayDate, heroFocusItem.id)}
+                      aria-label={`从今日重点移除「${heroFocusItem.title}」`}
+                      title="取消今日重点 (S)"
+                      className="rounded-md p-1.5 text-[var(--focus)] hover:bg-[var(--bg-hover)]"
+                    >
+                      <Star className="h-4 w-4 fill-current" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setKbCursorId(heroFocusItem.id);
+                        selectItem(heroFocusItem.id);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-md border border-[var(--border-control)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)] whitespace-nowrap"
+                    >
+                      <PanelRightOpen className="h-3.5 w-3.5" />
+                      详情
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleCompleteWorkItem(heroFocusItem.id)}
+                      className="inline-flex items-center gap-1 rounded-md bg-[var(--done-solid)] px-3 py-1.5 text-xs font-medium text-[var(--on-accent)] hover:brightness-[0.92] whitespace-nowrap"
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                      完成
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Remaining Focus Items */}
+            {secondaryFocusItems.length > 0 && (
+              <div className="workbench-card divide-y divide-[var(--border-hairline)] overflow-hidden">
+                {secondaryFocusItems.map((item) => renderRow(item, true))}
+              </div>
+            )}
+          </div>
+        )}
       </section>
 
-      {/* 4. Actionable Now & Waiting/Commitments */}
-      {!focusOnly && (
+      {/* 4. Actionable Now (with 5-item fold) & Waiting/Commitments */}
+      {filterMode !== 'focus' && (
         <>
           <section aria-label="现在可做" className="space-y-2">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <h2 className="text-xs font-semibold text-[var(--text-secondary)]">
-                  现在可做
-                </h2>
-                <span className="text-xs font-mono-num text-[var(--text-muted)]">
+                <h2 className="t-section">现在可做</h2>
+                <span className="rounded-full bg-[var(--bg-subtle)] px-1.5 text-xs font-mono-num text-[var(--text-muted)]">
                   {actionableNow.length}
                 </span>
-                {hasFocusDeNoise && (
-                  <span className="text-xs text-[var(--text-muted)]">
-                    · 已自动降噪，悬停或选中恢复
-                  </span>
-                )}
               </div>
+              {filterMode === 'all' &&
+                projectFilter === 'ALL' &&
+                showAllActionable &&
+                actionableNow.length > ACTIONABLE_PREVIEW && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllActionable(false)}
+                    className="text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                  >
+                    收起列表
+                  </button>
+                )}
             </div>
 
             {actionableNow.length === 0 ? (
-              <div className="workbench-card px-4 py-5 text-center text-xs text-[var(--text-muted)]">
-                其余可立即推进的事项已清空。专注完成今日重点即可。
-              </div>
+              <EmptyState text="其余可立即推进的事项已清空，专注完成今日重点即可。" />
             ) : (
               <div className="workbench-card divide-y divide-[var(--border-hairline)] overflow-hidden">
-                {actionableNow.map((item) =>
-                  renderRowWithInlineEdit(item, false, hasFocusDeNoise)
+                {visibleActionable.map((item) => renderRow(item, false))}
+                {hiddenActionableCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllActionable(true)}
+                    className="flex w-full items-center justify-center gap-1 py-2.5 text-xs font-medium text-[var(--accent)] hover:bg-[var(--bg-hover)] transition-colors"
+                  >
+                    <ChevronDown className="h-3.5 w-3.5" />
+                    展开其余 {hiddenActionableCount} 项
+                  </button>
                 )}
               </div>
             )}
@@ -638,7 +713,7 @@ export function TodayView() {
               type="button"
               onClick={() => setWaitingCollapsed((v) => !v)}
               aria-expanded={!waitingCollapsed}
-              className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              className="flex items-center gap-1.5 t-section hover:text-[var(--accent)] transition-colors"
             >
               {waitingCollapsed ? (
                 <ChevronRight className="h-3.5 w-3.5" />
@@ -646,24 +721,19 @@ export function TodayView() {
                 <ChevronDown className="h-3.5 w-3.5" />
               )}
               <span>等待与承诺</span>
-              <span className="font-normal font-mono-num text-[var(--text-muted)]">
+              <span className="rounded-full bg-[var(--bg-subtle)] px-1.5 text-xs font-normal font-mono-num text-[var(--text-muted)]">
                 {waitingAndCommitments.length}
               </span>
             </button>
 
-            {!waitingCollapsed && (
-              <div className="workbench-card divide-y divide-[var(--border-hairline)] overflow-hidden">
-                {waitingAndCommitments.length === 0 ? (
-                  <div className="px-4 py-5 text-center text-xs text-[var(--text-muted)]">
-                    当前无等待他人反馈或外部承诺项。
-                  </div>
-                ) : (
-                  waitingAndCommitments.map((item) =>
-                    renderRowWithInlineEdit(item, false, hasFocusDeNoise)
-                  )
-                )}
-              </div>
-            )}
+            {!waitingCollapsed &&
+              (waitingAndCommitments.length === 0 ? (
+                <EmptyState text="当前无等待他人反馈或外部承诺项。" />
+              ) : (
+                <div className="workbench-card divide-y divide-[var(--border-hairline)] overflow-hidden">
+                  {waitingAndCommitments.map((item) => renderRow(item, false))}
+                </div>
+              ))}
           </section>
         </>
       )}

@@ -7,8 +7,10 @@ import {
   type ReportRangePreset,
   type ReportTemplateStyle,
 } from '../../engines/reportGenerator';
-import { getProjectColorVar } from '../../engines/workspaceConfigEngine';
+import { getProjectColorKey, getProjectColorVar } from '../../engines/workspaceConfigEngine';
 import { useWorkspace } from '../../store/useWorkspaceStore';
+import { ProjectMark } from '../common/ProjectMark';
+import { PageHeader } from '../layout/PageHeader';
 
 type OutcomeTab = 'report' | 'completed' | 'stats';
 
@@ -68,6 +70,7 @@ export function OutcomeView() {
         id: p.id,
         name: p.name,
         phase: p.phase,
+        colorKey: getProjectColorKey(p.name, data.projects),
         colorVar: getProjectColorVar(p.name, data.projects),
         total,
         done,
@@ -91,44 +94,19 @@ export function OutcomeView() {
 
   return (
     <div className="mx-auto w-full max-w-[1040px] px-4 sm:px-7 py-5 pb-28 md:pb-10 space-y-5">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-[var(--text-primary)]">
-            工作成果与复盘
-          </h1>
-          <p className="text-xs text-[var(--text-muted)] mt-0.5">
-            日常录入一次，自动汇成周报、述职素材与个人工程复盘统计。
-          </p>
-        </div>
-
-        <div
-          role="tablist"
-          className="flex items-center gap-1 rounded-lg bg-[var(--bg-subtle)] p-1"
-        >
-          {(
-            [
-              { id: 'report', label: '一键周报 / 述职' },
-              { id: 'completed', label: `已完成成果库 (${completedItems.length})` },
-              { id: 'stats', label: '个人复盘统计' },
-            ] as const
-          ).map((t) => (
-            <button
-              key={t.id}
-              role="tab"
-              type="button"
-              aria-selected={tab === t.id}
-              onClick={() => setTab(t.id)}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
-                tab === t.id
-                  ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-      </header>
+      <PageHeader
+        title="工作成果与复盘"
+        subtitle="日常录入一次，自动汇成周报、述职素材与个人工程复盘统计"
+        tabs={[
+          { id: 'report', label: '一键周报 / 述职' },
+          { id: 'completed', label: `已完成成果库 (${completedItems.length})` },
+          { id: 'stats', label: '个人复盘统计' },
+        ]}
+        activeTab={tab}
+        onTab={(id) => setTab(id as OutcomeTab)}
+        width="wide"
+        className="!px-0 !pt-0 !pb-0 !max-w-none"
+      />
 
       {/* TAB 1: Weekly / Performance Report Generator */}
       {tab === 'report' && (
@@ -248,7 +226,7 @@ export function OutcomeView() {
             </p>
           ) : (
             completedItems.map((it) => {
-              const pColor = getProjectColorVar(it.project, data.projects);
+              const pColorKey = getProjectColorKey(it.project, data.projects);
               return (
                 <button
                   key={it.id}
@@ -261,10 +239,7 @@ export function OutcomeView() {
                       {it.title}
                     </div>
                     <div className="mt-0.5 flex items-center gap-1.5 text-xs text-[var(--text-muted)] truncate">
-                      <span
-                        className="h-2 w-2 rounded-full shrink-0"
-                        style={{ backgroundColor: pColor }}
-                      />
+                      <ProjectMark colorKey={pColorKey} />
                       <span>{it.project}</span>
                       <span>·</span>
                       <span>{it.category}</span>
@@ -350,10 +325,7 @@ export function OutcomeView() {
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
-                      <span
-                        className="h-2.5 w-2.5 rounded-full shrink-0"
-                        style={{ backgroundColor: proj.colorVar }}
-                      />
+                      <ProjectMark colorKey={proj.colorKey} />
                       <span className="font-semibold text-[var(--text-primary)] truncate">
                         {proj.name}
                       </span>

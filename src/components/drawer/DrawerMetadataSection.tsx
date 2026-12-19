@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { ChevronDown, ChevronRight, Repeat } from 'lucide-react';
 import { formatReminderClock } from '../../engines/reminderEngine';
 import {
@@ -6,21 +6,20 @@ import {
   resolveWorkCategories,
 } from '../../engines/workspaceConfigEngine';
 import { useWorkspace } from '../../store/useWorkspaceStore';
-import type {
-  PriorityLevel,
-  ProjectPhase,
-  RiskLevel,
-  WorkItem,
-  WorkItemStatus,
-} from '../../types/schema';
+import type { ProjectPhase, WorkItem } from '../../types/schema';
 
 interface DrawerMetadataSectionProps {
   item: WorkItem;
+  open: boolean;
+  onToggleOpen: () => void;
 }
 
-export function DrawerMetadataSection({ item }: DrawerMetadataSectionProps) {
+export function DrawerMetadataSection({
+  item,
+  open,
+  onToggleOpen,
+}: DrawerMetadataSectionProps) {
   const { data, todayDate, updateWorkItem, cancelReminder } = useWorkspace();
-  const [moreMetaOpen, setMoreMetaOpen] = useState(false);
 
   const workCategories = useMemo(
     () => resolveWorkCategories(data.customConfig),
@@ -48,134 +47,65 @@ export function DrawerMetadataSection({ item }: DrawerMetadataSectionProps) {
     );
   }, [item.waitingContactId, item.waitingOn, data.contacts]);
 
+  const candidateDependencies = useMemo(
+    () =>
+      data.workItems.filter(
+        (w) =>
+          w.id !== item.id &&
+          w.project === item.project &&
+          w.status !== '已完成' &&
+          w.status !== '已关闭'
+      ),
+    [data.workItems, item.id, item.project]
+  );
+
+  const summaryBits = [
+    item.category,
+    item.projectPhase ?? '',
+    item.waitingOn ? `等 ${item.waitingOn}` : '',
+    item.commitment && !item.commitment.fulfilled
+      ? item.commitment.owner === 'mine'
+        ? '我承诺'
+        : '对方承诺'
+      : '',
+    (item.blockedByIds?.length ?? 0) > 0 ? `依赖 ${item.blockedByIds!.length} 项` : '',
+    item.isMilestoneBlocker ? '影响节点' : '',
+    item.blocksOthers ? '阻塞他人' : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
   return (
-    <section className="space-y-3 rounded-xl border border-[var(--border-hairline)] p-3">
-      {/* Primary row: Status + Due Date */}
-      <div className="grid grid-cols-2 gap-2.5">
-        <label className="block">
-          <span className="block text-xs text-[var(--text-muted)] mb-1">状态</span>
-          <select
-            aria-label="事项状态"
-            value={item.status}
-            onChange={(e) =>
-              updateWorkItem(item.id, { status: e.target.value as WorkItemStatus })
-            }
-            className="workbench-select w-full"
-          >
-            {(['未开始', '进行中', '等待外部', '已阻塞', '已完成', '已关闭'] as const).map(
-              (st) => (
-                <option key={st} value={st}>
-                  {st}
-                </option>
-              )
-            )}
-          </select>
-        </label>
-
-        <label className="block">
-          <span className="block text-xs text-[var(--text-muted)] mb-1">截止日期</span>
-          <input
-            type="date"
-            value={item.dueDate ?? ''}
-            onChange={(e) =>
-              updateWorkItem(item.id, { dueDate: e.target.value || undefined })
-            }
-            className="workbench-input font-mono-num"
-          />
-        </label>
-      </div>
-
-      {/* Segmented Priority Selector (P0–P4) */}
+    <section className="space-y-2.5 rounded-xl border border-[var(--border-hairline)] p-3">
+      {/* Collapsible Secondary Attributes ("更多属性", collapsed by default) */}
       <div>
-        <span className="block text-xs text-[var(--text-muted)] mb-1">优先级</span>
-        <div
-          role="radiogroup"
-          aria-label="优先级"
-          className="grid grid-cols-5 gap-1 rounded-lg bg-[var(--bg-subtle)] p-0.5"
-        >
-          {(['P0', 'P1', 'P2', 'P3', 'P4'] as const).map((p) => {
-            const active = item.priority === p;
-            return (
-              <button
-                key={p}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                onClick={() => updateWorkItem(item.id, { priority: p as PriorityLevel })}
-                className={`rounded-md py-1 text-xs font-mono-num transition-colors ${
-                  active
-                    ? p === 'P0'
-                      ? 'bg-[var(--sem-red-solid)] text-[var(--on-accent)] hover:brightness-[0.92] font-semibold shadow-xs'
-                      : 'bg-[var(--bg-surface)] text-[var(--text-primary)] font-semibold shadow-xs'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {p}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Collapsible Secondary Attributes with Inline Summary */}
-      <div className="border-t border-[var(--border-hairline)] pt-2">
         <button
           type="button"
-          onClick={() => setMoreMetaOpen((v) => !v)}
-          aria-expanded={moreMetaOpen}
+          onClick={onToggleOpen}
+          aria-expanded={open}
           className="flex w-full items-center justify-between gap-2 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
         >
           <span className="inline-flex items-center gap-1 font-medium shrink-0">
-            {moreMetaOpen ? (
+            {open ? (
               <ChevronDown className="h-3.5 w-3.5" />
             ) : (
               <ChevronRight className="h-3.5 w-3.5" />
             )}
             <span>更多属性</span>
           </span>
-          {!moreMetaOpen && (
+          {!open && (
             <span className="truncate text-xs text-[var(--text-muted)]">
-              {[
-                item.risk !== 'Medium' && item.risk !== 'NA' ? `风险 ${item.risk}` : '',
-                item.category,
-                item.projectPhase ?? '',
-                item.waitingOn ? `等 ${item.waitingOn}` : '',
-                item.commitment && !item.commitment.fulfilled
-                  ? item.commitment.owner === 'mine'
-                    ? '我承诺'
-                    : '对方承诺'
-                  : '',
-                item.isMilestoneBlocker ? '影响节点' : '',
-                item.blocksOthers ? '阻塞他人' : '',
-              ]
-                .filter(Boolean)
-                .join(' · ')}
+              {summaryBits || '领域、阶段、承诺、等待、依赖'}
             </span>
           )}
         </button>
 
-        {moreMetaOpen && (
-          <div className="mt-3 space-y-2.5">
-            <div className="grid grid-cols-3 gap-2">
+        {open && (
+          <div className="mt-3 space-y-3">
+            {/* Domain & Phase */}
+            <div className="grid grid-cols-2 gap-2.5">
               <label className="block">
-                <span className="block text-xs text-[var(--text-muted)] mb-1">风险</span>
-                <select
-                  value={item.risk}
-                  onChange={(e) =>
-                    updateWorkItem(item.id, { risk: e.target.value as RiskLevel })
-                  }
-                  className="workbench-select w-full"
-                >
-                  {(['Critical', 'High', 'Medium', 'Low', 'NA'] as const).map((r) => (
-                    <option key={r} value={r}>
-                      {r}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="block">
-                <span className="block text-xs text-[var(--text-muted)] mb-1">领域分类</span>
+                <span className="block t-label mb-1">领域分类</span>
                 <select
                   value={item.category}
                   onChange={(e) => updateWorkItem(item.id, { category: e.target.value })}
@@ -193,7 +123,7 @@ export function DrawerMetadataSection({ item }: DrawerMetadataSectionProps) {
               </label>
 
               <label className="block">
-                <span className="block text-xs text-[var(--text-muted)] mb-1">项目阶段</span>
+                <span className="block t-label mb-1">项目阶段</span>
                 <select
                   value={item.projectPhase ?? ''}
                   onChange={(e) =>
@@ -217,11 +147,9 @@ export function DrawerMetadataSection({ item }: DrawerMetadataSectionProps) {
             </div>
 
             {/* Waiting On & Follow-up Date (linked with Collab Contacts) */}
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-2.5">
               <label className="block">
-                <span className="block text-xs text-[var(--text-muted)] mb-1">
-                  等待对象（协作地图）
-                </span>
+                <span className="block t-label mb-1">等待对象（协作地图）</span>
                 <input
                   type="text"
                   list="collab-contacts-list"
@@ -235,7 +163,7 @@ export function DrawerMetadataSection({ item }: DrawerMetadataSectionProps) {
                     });
                   }}
                   placeholder="如：李工（EMC）"
-                  className="workbench-input"
+                  className="workbench-field-inline w-full py-1 text-xs"
                 />
                 <datalist id="collab-contacts-list">
                   {data.contacts.map((c) => (
@@ -247,16 +175,14 @@ export function DrawerMetadataSection({ item }: DrawerMetadataSectionProps) {
               </label>
 
               <label className="block">
-                <span className="block text-xs text-[var(--text-muted)] mb-1">
-                  下次跟进日期
-                </span>
+                <span className="block t-label mb-1">下次跟进日期</span>
                 <input
                   type="date"
                   value={item.followUpDate ?? ''}
                   onChange={(e) =>
                     updateWorkItem(item.id, { followUpDate: e.target.value || undefined })
                   }
-                  className="workbench-input font-mono-num"
+                  className="workbench-field-inline w-full py-1 text-xs font-mono-num"
                 />
               </label>
             </div>
@@ -283,7 +209,7 @@ export function DrawerMetadataSection({ item }: DrawerMetadataSectionProps) {
             {/* Commitment */}
             <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[var(--border-hairline)]">
               <label className="block">
-                <span className="block text-xs text-[var(--text-muted)] mb-1">承诺标记</span>
+                <span className="block t-label mb-1">承诺标记</span>
                 <select
                   value={item.commitment?.owner ?? ''}
                   onChange={(e) => {
@@ -312,7 +238,7 @@ export function DrawerMetadataSection({ item }: DrawerMetadataSectionProps) {
               {item.commitment && (
                 <>
                   <label className="block">
-                    <span className="block text-xs text-[var(--text-muted)] mb-1">对方</span>
+                    <span className="block t-label mb-1">对方</span>
                     <input
                       type="text"
                       value={item.commitment.counterparty}
@@ -325,11 +251,11 @@ export function DrawerMetadataSection({ item }: DrawerMetadataSectionProps) {
                         })
                       }
                       placeholder="如：PM / 测试"
-                      className="workbench-input"
+                      className="workbench-field-inline w-full py-1 text-xs"
                     />
                   </label>
                   <label className="block">
-                    <span className="block text-xs text-[var(--text-muted)] mb-1">约定日期</span>
+                    <span className="block t-label mb-1">约定日期</span>
                     <input
                       type="date"
                       value={item.commitment.promisedDate}
@@ -341,7 +267,7 @@ export function DrawerMetadataSection({ item }: DrawerMetadataSectionProps) {
                           },
                         })
                       }
-                      className="workbench-input font-mono-num"
+                      className="workbench-field-inline w-full py-1 text-xs font-mono-num"
                     />
                   </label>
                 </>
@@ -384,6 +310,44 @@ export function DrawerMetadataSection({ item }: DrawerMetadataSectionProps) {
                 <span>需提前预约/备料</span>
               </label>
             </div>
+
+            {/* Upstream dependency selector (moved into collapsible More Attributes per spec 3.2) */}
+            {candidateDependencies.length > 0 && (
+              <div className="pt-2 border-t border-[var(--border-hairline)]">
+                <span className="block t-label mb-1.5">
+                  前置依赖任务（勾选本项依赖的上游任务）
+                </span>
+                <div className="max-h-28 overflow-y-auto space-y-1">
+                  {candidateDependencies.map((dep) => {
+                    const checked = (item.blockedByIds ?? []).includes(dep.id);
+                    return (
+                      <label
+                        key={dep.id}
+                        className="flex items-center gap-2 text-xs text-[var(--text-secondary)] cursor-pointer py-0.5"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) => {
+                            const prev = item.blockedByIds ?? [];
+                            updateWorkItem(item.id, {
+                              blockedByIds: e.target.checked
+                                ? [...prev, dep.id]
+                                : prev.filter((x) => x !== dep.id),
+                            });
+                          }}
+                          className="rounded accent-[var(--accent)]"
+                        />
+                        <span className="font-mono-num text-[var(--text-muted)]">
+                          {dep.id}
+                        </span>
+                        <span className="truncate">{dep.title}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -391,7 +355,7 @@ export function DrawerMetadataSection({ item }: DrawerMetadataSectionProps) {
       {/* Scheduled reminders list */}
       {scheduledOnItem.length > 0 && (
         <div className="pt-2 border-t border-[var(--border-hairline)] space-y-1">
-          <div className="text-xs text-[var(--text-muted)]">已设定时提醒</div>
+          <div className="t-label">已设定时提醒</div>
           {scheduledOnItem.map((r) => (
             <div
               key={r.id}

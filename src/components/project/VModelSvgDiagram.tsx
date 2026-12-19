@@ -396,7 +396,7 @@ export function VModelSvgDiagram({
                 <text
                   x={leftX + 46}
                   y={coord.y + 13}
-                  className="font-mono-num text-[11px]"
+                  className="font-mono-num text-xs"
                   fill="var(--text-muted)"
                 >
                   {stats.resolved}/{stats.total}项

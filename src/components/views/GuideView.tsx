@@ -15,6 +15,7 @@ import { storeBrowserFile } from '../../storage/idbFiles';
 import { useWorkspace } from '../../store/useWorkspaceStore';
 import type { AttachmentMeta, CollabContact, SceneGuide } from '../../types/schema';
 import { OfflineFilePreviewPane } from '../common/OfflineFilePreviewPane';
+import { LibraryHeader } from '../layout/LibraryHeader';
 
 type GuideTab = 'center' | 'contacts';
 
@@ -249,18 +250,12 @@ export function GuideView() {
 
   return (
     <div className="mx-auto w-full max-w-[1260px] px-4 sm:px-6 py-5 pb-20 md:pb-8 space-y-4">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-[var(--text-primary)]">
-            流程与资料中心
-          </h1>
-          <p className="text-xs text-[var(--text-muted)] mt-0.5">
-            三栏式离线 SOP 流程与文档工作台（支持排序、编辑、原件 + 配套 PDF 实时预览）及跨部门协作地图。
-          </p>
-        </div>
+      <LibraryHeader subtitle="离线 SOP 流程、参考文档实时预览与跨部门协作地图" />
 
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div
           role="tablist"
+          aria-label="流程与指南子视图"
           className="flex items-center gap-1 rounded-lg bg-[var(--bg-subtle)] p-1"
         >
           {(
@@ -288,7 +283,7 @@ export function GuideView() {
             </button>
           ))}
         </div>
-      </header>
+      </div>
 
       {/* TAB 1: 3-Column Workflow & Offline Document Center */}
       {tab === 'center' && (
@@ -344,7 +339,7 @@ export function GuideView() {
                         {g.title}
                       </span>
                       {g.docs.length > 0 && (
-                        <span className="shrink-0 rounded bg-[var(--bg-surface)] border border-[var(--border-hairline)] px-1.5 py-0.5 font-mono-num text-[11px] text-[var(--text-muted)]">
+                        <span className="shrink-0 rounded bg-[var(--bg-surface)] border border-[var(--border-hairline)] px-1.5 py-0.5 font-mono-num text-xs text-[var(--text-muted)]">
                           {g.docs.length}
                         </span>
                       )}
@@ -649,7 +644,7 @@ export function GuideView() {
                                   {doc.name}
                                 </div>
                                 {doc.pairedPdfName && (
-                                  <div className="text-[11px] text-[var(--sem-green-text)] truncate">
+                                  <div className="text-xs text-[var(--sem-green-text)] truncate">
                                     配套 PDF：{doc.pairedPdfName}
                                   </div>
                                 )}

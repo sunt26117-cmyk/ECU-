@@ -70,7 +70,7 @@ export function QuickGuideDrawer() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-start bg-black/35"
+      className="fixed inset-0 z-[var(--z-scrim)] flex justify-start bg-black/35"
       onClick={() => setGuideQuickDrawerOpen(false)}
     >
       <div

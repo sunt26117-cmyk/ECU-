@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Calendar,
+  Compass,
   CornerDownLeft,
   Download,
   FileSpreadsheet,
@@ -20,6 +21,7 @@ import {
 } from '../../storage/backup';
 import { useWorkspace } from '../../store/useWorkspaceStore';
 import type { WorkItemKind } from '../../types/schema';
+import { Dialog } from '../common/Dialog';
 
 interface QuickCommand {
   id: string;
@@ -38,6 +40,7 @@ export function CommandPaletteModal() {
     createWorkItem,
     selectItem,
     setActiveTab,
+    openMindQuickMode,
     setActiveProject,
     setEveningReviewOpen,
     setMeetingModalOpen,
@@ -92,6 +95,17 @@ export function CommandPaletteModal() {
           });
           setCommandPaletteOpen(false);
           selectItem(created.id);
+        },
+      },
+      {
+        id: 'cmd_stuck',
+        label: '卡住了（30 秒快速理清）',
+        hint: '思考与行动',
+        keywords: '卡住了 理清 思考 焦虑 梳理 stuck mind quick',
+        icon: Compass,
+        run: () => {
+          setCommandPaletteOpen(false);
+          openMindQuickMode();
         },
       },
       {
@@ -194,6 +208,7 @@ export function CommandPaletteModal() {
     setShortcutHelpOpen,
     setActiveProject,
     setActiveTab,
+    openMindQuickMode,
     updateSettings,
     showNotice,
   ]);
@@ -285,42 +300,40 @@ export function CommandPaletteModal() {
     searchResults.guides.length;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/45 pt-[12vh] px-4"
-      onClick={() => setCommandPaletteOpen(false)}
+    <Dialog
+      open={commandPaletteOpen}
+      onClose={() => setCommandPaletteOpen(false)}
+      title="极速录入与全库搜索"
+      size="md"
+      hideHeader
+      initialFocusRef={inputRef}
+      containerClassName="items-start justify-center pt-[12vh] px-4"
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="极速录入与全库搜索"
-        className="w-full max-w-xl overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[var(--shadow-modal)]"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center gap-3 border-b border-[var(--border-hairline)] px-4 py-3">
-          <Search className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
-          <input
-            ref={inputRef}
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && query.trim()) {
-                e.preventDefault();
-                handleQuickCreate();
-              }
-            }}
-            placeholder='输入新事直接回车（如 "16:00 催测试反馈BCI排期"），或搜索命令与全库…'
-            className="flex-1 bg-transparent text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
-          />
-          <button
-            type="button"
-            onClick={() => setCommandPaletteOpen(false)}
-            aria-label="关闭命令面板"
-            className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+      <div className="flex items-center gap-3 border-b border-[var(--border-hairline)] px-4 py-3">
+        <Search className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
+        <input
+          ref={inputRef}
+          type="text"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && query.trim()) {
+              e.preventDefault();
+              handleQuickCreate();
+            }
+          }}
+          placeholder='输入新事直接回车（如 "16:00 催测试反馈BCI排期"），或搜索命令与全库…'
+          className="flex-1 bg-transparent text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+        />
+        <button
+          type="button"
+          onClick={() => setCommandPaletteOpen(false)}
+          aria-label="关闭命令面板"
+          className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
 
         {/* Instant capture action bar */}
         {query.trim() && (
@@ -531,8 +544,7 @@ export function CommandPaletteModal() {
             </div>
           )}
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }
 

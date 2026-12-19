@@ -4,6 +4,12 @@
   --font-size-body: 13px;
   --font-size-title: 14px;
 
+  /* Z-index elevation layers (toast strictly above modal) */
+  --z-drawer: 40;
+  --z-scrim: 50;
+  --z-modal: 60;
+  --z-toast: 70;
+
   /* High-Contrast Dark Navigation Rail (V24 spatial anchor) */
   --rail-bg: #0f172a;
   --rail-bg-end: #1b263b;
@@ -13,6 +19,10 @@
   --rail-text: #f8fafc;
   --rail-text-muted: #cbd5e1;
   --rail-text-subtle: #94a3b8;
+  --rail-accent: #93c5fd;
+  --rail-badge-red: #dc2626;
+  --rail-badge-amber: #fcd34d;
+  --rail-badge-amber-fg: #1e293b;
 
   /* Surfaces (L0 cool slate canvas -> L1 elevated white card -> L2 focus tint) */
   --bg-canvas: #f1f4f9;
@@ -65,13 +75,23 @@
   --sem-teal-text: #0f766e;
   --sem-teal-soft: #f0fdfa;
 
-  /* 6 Project Identity Color Dots */
+  /* Focus star & completion dedicated tokens (separated from amber warning) */
+  --focus: #4f46e5;
+  --focus-soft: #eef2ff;
+  --done-solid: #15803d;
+  --done-text: var(--sem-green-text);
+
+  /*
+   * 6 Project Identity Colors (de-conflicted from red/amber/green/purple semantic hues).
+   * Note: CSS variable names & ProjectColorKey strings are preserved for backward
+   * compatibility with persisted user data and no longer correspond literally to hue names.
+   */
   --proj-indigo: #3b6ef5;
-  --proj-teal: #0d9488;
-  --proj-amber: #d97706;
-  --proj-purple: #7c3aed;
-  --proj-rose: #e11d48;
-  --proj-emerald: #16a34a;
+  --proj-teal: #0891b2;
+  --proj-amber: #92400e;
+  --proj-purple: #64748b;
+  --proj-rose: #c026d3;
+  --proj-emerald: #4d7c0f;
 
   --shadow-card: 0 1px 3px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
   --shadow-drawer: -12px 0 32px -12px rgba(15, 23, 42, 0.14);
@@ -91,6 +111,10 @@
   --rail-text: #f1f5f9;
   --rail-text-muted: #cbd5e1;
   --rail-text-subtle: #94a3b8;
+  --rail-accent: #93c5fd;
+  --rail-badge-red: #dc2626;
+  --rail-badge-amber: #fcd34d;
+  --rail-badge-amber-fg: #1e293b;
 
   --bg-canvas: #0d1320;
   --bg-surface: #151e30;
@@ -134,12 +158,18 @@
   --sem-teal-text: #5eead4;
   --sem-teal-soft: rgba(20, 184, 166, 0.16);
 
+  --focus: #818cf8;
+  --focus-soft: rgba(99, 102, 241, 0.16);
+  --done-solid: #16a34a;
+  --done-text: var(--sem-green-text);
+
+  /* De-conflicted project identity colors (key names kept for persisted data compatibility) */
   --proj-indigo: #60a5fa;
-  --proj-teal: #2dd4bf;
-  --proj-amber: #fbbf24;
-  --proj-purple: #a78bfa;
-  --proj-rose: #fb7185;
-  --proj-emerald: #4ade80;
+  --proj-teal: #22d3ee;
+  --proj-amber: #d6a77a;
+  --proj-purple: #94a3b8;
+  --proj-rose: #e879f9;
+  --proj-emerald: #a3e635;
 
   --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.32);
   --shadow-drawer: -16px 0 40px -12px rgba(0, 0, 0, 0.5);
@@ -172,11 +202,66 @@ body,
   font-variant-numeric: tabular-nums;
 }
 
+/* 5-tier typography scale (min 12px) */
+.t-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.t-body {
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.t-row-title {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.t-section {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.t-page {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
 .workbench-card {
   background-color: var(--bg-surface);
   border: 1px solid var(--border-hairline);
   border-radius: 0.75rem;
+}
+
+.dark .workbench-card {
   box-shadow: var(--shadow-card);
+}
+
+/* Inline underline-only field for compact metadata inside detail drawer */
+.workbench-field-inline {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding-inline: 0;
+  border-bottom: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  transition: border-color 150ms ease;
+}
+
+.workbench-field-inline:hover {
+  border-bottom-color: var(--border-control);
+}
+
+.workbench-field-inline:focus,
+.workbench-field-inline:focus-visible {
+  border-bottom-color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 /* Unified form controls (>= 3:1 control border, crisp 2px accent focus ring) */

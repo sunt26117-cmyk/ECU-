@@ -2,10 +2,7 @@ import React from 'react';
 import {
   BarChart3,
   BookOpen,
-  Compass,
-  Download,
   FolderKanban,
-  Lightbulb,
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
@@ -13,22 +10,23 @@ import {
   Settings,
   Sun,
 } from 'lucide-react';
-import { useOfflineDownload } from '../../hooks/useOfflineDownload';
 import { useWorkspace } from '../../store/useWorkspaceStore';
 import type { NavTab } from '../../types/schema';
 
+type SidebarNavId = 'today' | 'project' | 'library' | 'outcome';
+
+const LIBRARY_TABS: NavTab[] = ['guide', 'knowledge', 'mind'];
+
 const NAV_ITEMS: Array<{
-  id: NavTab;
+  id: SidebarNavId;
   label: string;
   shortLabel: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
   { id: 'today', label: '今天', shortLabel: '今天', icon: Sun },
   { id: 'project', label: '项目', shortLabel: '项目', icon: FolderKanban },
-  { id: 'guide', label: '流程与指南', shortLabel: '流程', icon: Compass },
-  { id: 'knowledge', label: '知识', shortLabel: '知识', icon: Lightbulb },
+  { id: 'library', label: '知识库', shortLabel: '知识库', icon: BookOpen },
   { id: 'outcome', label: '成果', shortLabel: '成果', icon: BarChart3 },
-  { id: 'mind', label: '思考与行动', shortLabel: '思考', icon: BookOpen },
 ];
 
 export function Sidebar() {
@@ -36,6 +34,7 @@ export function Sidebar() {
     data,
     activeTab,
     setActiveTab,
+    lastLibraryTab,
     requestQuickCapture,
     setSettingsModalOpen,
     updateSettings,
@@ -45,15 +44,26 @@ export function Sidebar() {
     pendingKnowledgeItems,
   } = useWorkspace();
 
-  const { downloading, downloadOffline } = useOfflineDownload();
-
   const collapsed = data.settings.sidebarCollapsed;
   const firedCount = firedReminders.length;
   const pendingKnowledgeCount = pendingKnowledgeItems.length;
 
+  const isItemActive = (id: SidebarNavId): boolean => {
+    if (id === 'library') return LIBRARY_TABS.includes(activeTab);
+    return activeTab === id;
+  };
+
+  const handleSelectNav = (id: SidebarNavId) => {
+    if (id === 'library') {
+      setActiveTab(lastLibraryTab);
+    } else {
+      setActiveTab(id);
+    }
+  };
+
   return (
     <>
-      {/* Desktop High-Contrast Dark Slate Sidebar (V24 Spatial Anchor) */}
+      {/* Desktop High-Contrast Dark Slate Sidebar (4-Entry Navigation) */}
       <aside
         aria-label="主导航栏"
         className={`hidden md:flex flex-col border-r border-[var(--rail-border)] bg-gradient-to-b from-[var(--rail-bg)] to-[var(--rail-bg-end)] text-[var(--rail-text)] shrink-0 transition-[width] duration-150 ${
@@ -91,16 +101,16 @@ export function Sidebar() {
           </button>
         </div>
 
-        {/* 6 Main Navigation Entries */}
+        {/* 4 Main Navigation Entries */}
         <nav className="flex-1 p-2.5 space-y-1">
           {NAV_ITEMS.map((nav) => {
             const Icon = nav.icon;
-            const active = activeTab === nav.id;
+            const active = isItemActive(nav.id);
             return (
               <button
                 key={nav.id}
                 type="button"
-                onClick={() => setActiveTab(nav.id)}
+                onClick={() => handleSelectNav(nav.id)}
                 title={collapsed ? nav.label : undefined}
                 aria-current={active ? 'page' : undefined}
                 className={`relative flex w-full items-center ${
@@ -116,22 +126,18 @@ export function Sidebar() {
                 {nav.id === 'today' && firedCount > 0 && (
                   <span
                     className={`${
-                      collapsed ? 'absolute right-1.5 top-1.5' : 'ml-auto'
-                    } text-xs font-mono-num font-semibold ${
-                      active ? 'text-[var(--on-accent)]' : 'text-[#fca5a5]'
-                    }`}
+                      collapsed ? 'absolute right-1 top-1' : 'ml-auto'
+                    } inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-xs font-semibold font-mono-num bg-[var(--rail-badge-red)] text-[var(--on-accent)]`}
                   >
                     {firedCount}
                   </span>
                 )}
-                {nav.id === 'knowledge' && pendingKnowledgeCount > 0 && (
+                {nav.id === 'library' && pendingKnowledgeCount > 0 && (
                   <span
                     title={`有 ${pendingKnowledgeCount} 条已闭环高风险事项待沉淀经验`}
                     className={`${
-                      collapsed ? 'absolute right-1.5 top-1.5' : 'ml-auto'
-                    } text-xs font-mono-num font-semibold ${
-                      active ? 'text-[var(--on-accent)]' : 'text-[#fcd34d]'
-                    }`}
+                      collapsed ? 'absolute right-1 top-1' : 'ml-auto'
+                    } inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-xs font-semibold font-mono-num bg-[var(--rail-badge-amber)] text-[var(--rail-badge-amber-fg)]`}
                   >
                     {pendingKnowledgeCount}
                   </span>
@@ -141,41 +147,12 @@ export function Sidebar() {
           })}
         </nav>
 
-        {/* Bottom Quiet Utility Controls */}
-        <div className="border-t border-[var(--rail-border)] p-2.5 space-y-1">
-          <button
-            type="button"
-            onClick={() => downloadOffline(true)}
-            disabled={downloading}
-            title="下载可双击 100% 离线运行的单文件 HTML（含当前数据）"
-            aria-label="下载离线单文件版"
-            className={`flex w-full items-center ${
-              collapsed ? 'justify-center px-2' : 'gap-2.5 px-3'
-            } py-2 rounded-lg text-[13px] text-[#93c5fd] hover:bg-[var(--rail-hover)] hover:text-[var(--rail-text)] transition-colors whitespace-nowrap disabled:opacity-60`}
-          >
-            <Download className="h-4 w-4 shrink-0" />
-            {!collapsed && <span>{downloading ? '打包下载中…' : '下载离线版'}</span>}
-          </button>
-
-          <button
-            type="button"
-            onClick={toggleTheme}
-            title={data.settings.theme === 'dark' ? '切换浅色模式' : '切换深色模式'}
-            aria-label={data.settings.theme === 'dark' ? '切换浅色模式' : '切换深色模式'}
-            className={`flex w-full items-center ${
-              collapsed ? 'justify-center px-2' : 'gap-2.5 px-3'
-            } py-2 rounded-lg text-[13px] text-[var(--rail-text-muted)] hover:bg-[var(--rail-hover)] hover:text-[var(--rail-text)] transition-colors whitespace-nowrap`}
-          >
-            {data.settings.theme === 'dark' ? (
-              <Sun className="h-4 w-4 shrink-0" />
-            ) : (
-              <Moon className="h-4 w-4 shrink-0" />
-            )}
-            {!collapsed && (
-              <span>{data.settings.theme === 'dark' ? '浅色主题' : '深色主题'}</span>
-            )}
-          </button>
-
+        {/* Bottom Quiet Utility Controls (Settings + Single Theme Icon Button) */}
+        <div
+          className={`border-t border-[var(--rail-border)] p-2.5 ${
+            collapsed ? 'flex flex-col items-center gap-1' : 'flex items-center gap-1'
+          }`}
+        >
           <button
             type="button"
             onClick={() => setSettingsModalOpen(true)}
@@ -185,20 +162,36 @@ export function Sidebar() {
                 : '设置与数据'
             }
             aria-label="设置与数据"
-            className={`relative flex w-full items-center ${
-              collapsed ? 'justify-center px-2' : 'gap-2.5 px-3'
+            className={`relative flex items-center ${
+              collapsed ? 'w-full justify-center px-2' : 'flex-1 gap-2.5 px-3 min-w-0'
             } py-2 rounded-lg text-[13px] text-[var(--rail-text-muted)] hover:bg-[var(--rail-hover)] hover:text-[var(--rail-text)] transition-colors whitespace-nowrap`}
           >
-            <span className="relative inline-flex">
-              <Settings className="h-4 w-4 shrink-0" />
+            <span className="relative inline-flex shrink-0">
+              <Settings className="h-4 w-4" />
               {backupOverdue && (
                 <span
                   aria-label="建议备份"
-                  className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-[#fbbf24]"
+                  className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-[var(--rail-badge-amber)]"
                 />
               )}
             </span>
-            {!collapsed && <span>设置与数据</span>}
+            {!collapsed && <span className="truncate">设置与数据</span>}
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleTheme}
+            title={data.settings.theme === 'dark' ? '切换浅色模式' : '切换深色模式'}
+            aria-label={data.settings.theme === 'dark' ? '切换浅色模式' : '切换深色模式'}
+            className={`flex items-center justify-center rounded-lg p-2 text-[var(--rail-text-muted)] hover:bg-[var(--rail-hover)] hover:text-[var(--rail-text)] transition-colors shrink-0 ${
+              collapsed ? 'w-full' : ''
+            }`}
+          >
+            {data.settings.theme === 'dark' ? (
+              <Sun className="h-4 w-4" />
+            ) : (
+              <Moon className="h-4 w-4" />
+            )}
           </button>
         </div>
       </aside>
@@ -209,7 +202,7 @@ export function Sidebar() {
         onClick={requestQuickCapture}
         aria-label="快速记一件事"
         title="快速记一件事"
-        className="fixed right-4 bottom-16 z-30 flex md:hidden h-11 w-11 items-center justify-center rounded-full bg-[var(--accent-solid)] text-[var(--on-accent)] shadow-[var(--shadow-modal)] hover:bg-[var(--accent-hover)] active:scale-95 transition-transform"
+        className="fixed right-4 bottom-20 z-30 flex md:hidden h-11 w-11 items-center justify-center rounded-full bg-[var(--accent-solid)] text-[var(--on-accent)] shadow-[var(--shadow-modal)] hover:bg-[var(--accent-hover)] active:scale-95 transition-transform"
       >
         <Plus className="h-5 w-5" />
       </button>
@@ -221,16 +214,16 @@ export function Sidebar() {
       >
         {NAV_ITEMS.map((nav) => {
           const Icon = nav.icon;
-          const active = activeTab === nav.id;
+          const active = isItemActive(nav.id);
           return (
             <button
               key={nav.id}
               type="button"
-              onClick={() => setActiveTab(nav.id)}
+              onClick={() => handleSelectNav(nav.id)}
               aria-current={active ? 'page' : undefined}
-              className={`flex flex-col items-center gap-0.5 px-1.5 py-1 rounded-md text-xs whitespace-nowrap ${
+              className={`flex flex-col items-center gap-0.5 px-2 py-1 rounded-md text-xs whitespace-nowrap ${
                 active
-                  ? 'text-[#93c5fd] font-semibold'
+                  ? 'text-[var(--rail-accent)] font-semibold'
                   : 'text-[var(--rail-text-subtle)]'
               }`}
             >
@@ -243,12 +236,12 @@ export function Sidebar() {
           type="button"
           onClick={() => setSettingsModalOpen(true)}
           aria-label="设置与数据"
-          className="relative flex flex-col items-center gap-0.5 px-1.5 py-1 rounded-md text-xs text-[var(--rail-text-subtle)] whitespace-nowrap"
+          className="relative flex flex-col items-center gap-0.5 px-2 py-1 rounded-md text-xs text-[var(--rail-text-subtle)] whitespace-nowrap"
         >
           <Settings className="h-4 w-4" />
           <span>设置</span>
           {backupOverdue && (
-            <span className="absolute right-1.5 top-1 h-1.5 w-1.5 rounded-full bg-[#fbbf24]" />
+            <span className="absolute right-1.5 top-1 h-1.5 w-1.5 rounded-full bg-[var(--rail-badge-amber)]" />
           )}
         </button>
       </nav>

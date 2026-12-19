@@ -151,7 +151,7 @@ export function DrawerEcrPanel({ item }: DrawerEcrPanelProps) {
                   }`}
                 />
                 <div
-                  className={`text-[11px] ${
+                  className={`text-xs ${
                     ecrImpact.stage.cost === bar.level
                       ? 'font-semibold text-[var(--text-primary)]'
                       : 'text-[var(--text-muted)]'

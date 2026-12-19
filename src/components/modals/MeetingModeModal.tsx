@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { FileText, X } from 'lucide-react';
+import { FileText } from 'lucide-react';
 import { addDays, formatDateISO } from '../../data/demoSeed';
 import { useWorkspace } from '../../store/useWorkspaceStore';
+import { Dialog } from '../common/Dialog';
 
 export function MeetingModeModal() {
   const {
@@ -144,35 +145,16 @@ export function MeetingModeModal() {
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-      onClick={() => setMeetingModalOpen(false)}
+    <Dialog
+      open={meetingModalOpen}
+      onClose={() => setMeetingModalOpen(false)}
+      title="会议速记与批量拆解"
+      size="lg"
+      dismissOnScrim={false}
+      headerIcon={<FileText className="h-4 w-4 text-[var(--accent)]" />}
+      closeLabel="关闭会议模式"
     >
-      <form
-        role="dialog"
-        aria-modal="true"
-        aria-label="极简会议模式"
-        onSubmit={handleGenerate}
-        className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[var(--shadow-modal)]"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-5 py-3.5">
-          <div className="flex items-center gap-2">
-            <FileText className="h-4 w-4 text-[var(--accent)]" />
-            <h2 className="text-base font-semibold text-[var(--text-primary)]">
-              会议速记与批量拆解
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={() => setMeetingModalOpen(false)}
-            aria-label="关闭会议模式"
-            className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
+      <form onSubmit={handleGenerate} className="flex flex-1 min-h-0 flex-col">
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <label className="block">
@@ -307,6 +289,6 @@ export function MeetingModeModal() {
           </div>
         </div>
       </form>
-    </div>
+    </Dialog>
   );
 }

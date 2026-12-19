@@ -543,6 +543,7 @@ export function createDemoSeedData(nowDate: Date = new Date()): WorkspaceData {
       milestoneWarnDays: 7,
       lastBackupAt: daysAgo3 + 'T18:00:00.000Z',
       activeProject: 'E68',
+      showPrincipleBar: false,
     },
   };
 }

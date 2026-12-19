@@ -5,31 +5,30 @@ import {
   Clock,
   Handshake,
   ListChecks,
+  MoreHorizontal,
   PanelRightOpen,
   Repeat,
   Star,
 } from 'lucide-react';
 import { formatDateISO } from '../../data/demoSeed';
 import { formatReminderClock } from '../../engines/reminderEngine';
-import type { WorkItem } from '../../types/schema';
+import type { ProjectColorKey, WorkItem } from '../../types/schema';
 import { QuickReminderPopover } from '../reminders/QuickReminderPopover';
+import { ProjectMark } from './ProjectMark';
 
 interface WorkItemRowProps {
   item: WorkItem;
   selected: boolean;
   keyboardFocused?: boolean;
   isFocus: boolean;
-  dimmed?: boolean;
   downstreamCount?: number;
-  projectColorVar?: string;
+  projectColorKey?: ProjectColorKey;
   rovingTabIndex?: number;
   forceReminderOpen?: boolean;
   onCloseReminder?: () => void;
   rowButtonRef?: (el: HTMLButtonElement | null) => void;
   onSelect: () => void;
   onOpenDetail?: () => void;
-  onClickProject?: (projectName: string) => void;
-  onDoubleClick?: () => void;
   onToggleComplete: () => void;
   onToggleFocus: () => void;
   onDelete?: () => void;
@@ -40,29 +39,39 @@ export function WorkItemRow({
   selected,
   keyboardFocused = false,
   isFocus,
-  dimmed = false,
   downstreamCount = 0,
-  projectColorVar,
+  projectColorKey,
   rovingTabIndex,
   forceReminderOpen = false,
   onCloseReminder,
   rowButtonRef,
   onSelect,
   onOpenDetail,
-  onClickProject,
-  onDoubleClick,
   onToggleComplete,
   onToggleFocus,
 }: WorkItemRowProps) {
   const [remPopoverOpen, setRemPopoverOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [completing, setCompleting] = useState(false);
   const completeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mobileMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     return () => {
       if (completeTimerRef.current) clearTimeout(completeTimerRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (mobileMenuRef.current && !mobileMenuRef.current.contains(e.target as Node)) {
+        setMobileMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocClick);
+    return () => document.removeEventListener('mousedown', onDocClick);
+  }, [mobileMenuOpen]);
 
   const isReminderOpen = remPopoverOpen || forceReminderOpen;
 
@@ -75,8 +84,8 @@ export function WorkItemRow({
   const visuallyDone = isDone || completing;
   const todayStr = formatDateISO(new Date());
 
-  const handleCompleteClick = (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleCompleteClick = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
     if (isDone) {
       onToggleComplete();
       return;
@@ -167,24 +176,26 @@ export function WorkItemRow({
     !isDone &&
     (Boolean(firedUrgent) || item.priority === 'P0' || item.risk === 'Critical');
 
-  const rowSurface = firedUrgent
-    ? 'bg-[var(--sem-red-soft)] ring-1 ring-inset ring-[var(--sem-red)]/35'
-    : selected
-    ? 'bg-[var(--bg-active)]/75 ring-1 ring-inset ring-[var(--accent)]/40'
+  // Three distinct row surfaces (never sharing the same blue ring)
+  const rowSurface = selected
+    ? 'bg-[var(--bg-active)]'
     : keyboardFocused
-    ? 'bg-[var(--bg-hover)] ring-1 ring-inset ring-[var(--accent)]/40'
+    ? firedUrgent
+      ? 'bg-[var(--bg-hover)] ring-1 ring-inset ring-[var(--accent)]/50'
+      : 'bg-[var(--bg-hover)] before:absolute before:left-0 before:inset-y-1 before:w-[2px] before:rounded before:bg-[var(--accent)]'
     : 'hover:bg-[var(--bg-hover)]';
 
-  const deNoiseClass =
-    dimmed && !selected && !keyboardFocused && !firedUrgent && !isReminderOpen
-      ? 'opacity-60 saturate-[0.35] hover:opacity-100 hover:saturate-100 focus-within:opacity-100 focus-within:saturate-100'
-      : '';
+  // Urgent reminder: crisp 3px left red indicator bar only (no full-row red flood)
+  const urgentBar = firedUrgent
+    ? 'before:absolute before:left-0 before:inset-y-0 before:w-[3px] before:bg-[var(--sem-red)]'
+    : '';
+
+  const actionsAlwaysVisible = selected || isReminderOpen || isFocus;
 
   return (
     <div
-      data-dimmed={dimmed ? 'true' : 'false'}
-      className={`group relative flex items-start gap-3 px-3.5 py-3 transition-all duration-150 ${rowSurface} ${
-        completing ? 'opacity-45' : deNoiseClass || 'opacity-100'
+      className={`group relative flex items-start gap-3 px-3.5 py-3 transition-all duration-150 ${rowSurface} ${urgentBar} ${
+        completing ? 'opacity-45' : 'opacity-100'
       }`}
     >
       {/* Completion circle */}
@@ -194,23 +205,22 @@ export function WorkItemRow({
         aria-label={isDone ? `取消完成「${item.title}」` : `完成「${item.title}」`}
         className={`mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border transition-all duration-150 ${
           visuallyDone
-            ? 'border-[var(--accent-solid)] bg-[var(--accent-solid)] text-[var(--on-accent)] scale-105'
+            ? 'border-[var(--done-solid)] bg-[var(--done-solid)] text-[var(--on-accent)] scale-105'
             : showPriorityAccent
-            ? 'border-[var(--sem-red)] hover:bg-[var(--sem-red-soft)] text-transparent hover:text-[var(--sem-red-text)]'
-            : 'border-[var(--border-control)] hover:border-[var(--accent)] text-transparent hover:text-[var(--accent)]'
+            ? 'border-[var(--sem-red)] hover:border-[var(--done-solid)] hover:bg-[var(--sem-green-soft)] text-transparent hover:text-[var(--done-text)]'
+            : 'border-[var(--border-control)] hover:border-[var(--done-solid)] text-transparent hover:text-[var(--done-text)]'
         }`}
       >
         <Check className="h-3 w-3 stroke-[2.5]" />
       </button>
 
       {/* Main clickable body */}
-      <div className="min-w-0 flex-1">
+      <div className={`min-w-0 flex-1 pr-7 ${actionsAlwaysVisible ? 'sm:pr-[124px]' : 'sm:pr-0'}`}>
         <button
           ref={rowButtonRef}
           type="button"
           tabIndex={rovingTabIndex}
           onClick={onSelect}
-          onDoubleClick={onDoubleClick}
           className="w-full text-left focus-visible:outline-none"
         >
           <div className="flex items-baseline justify-between gap-3">
@@ -232,7 +242,13 @@ export function WorkItemRow({
             </span>
 
             {(overdueText || rightMetaText || checklistTotal > 0 || item.recurrence) && (
-              <span className="flex shrink-0 items-center gap-2 whitespace-nowrap text-xs font-mono-num">
+              <span
+                className={`flex shrink-0 items-center gap-2 whitespace-nowrap text-xs font-mono-num transition-opacity duration-150 ${
+                  actionsAlwaysVisible
+                    ? ''
+                    : 'sm:group-hover:opacity-0 sm:group-focus-within:opacity-0'
+                }`}
+              >
                 {item.recurrence && (
                   <span
                     title="周期重复任务"
@@ -283,44 +299,16 @@ export function WorkItemRow({
           </div>
         </button>
 
-        {/* Subline: project color dot (clickable to pin/group project) + secondary hint */}
+        {/* Subline: pure display project mark + secondary hint */}
         <div className="mt-1 flex items-center gap-1.5 text-xs text-[var(--text-muted)] min-w-0">
-          {onClickProject ? (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onClickProject(item.project);
-              }}
-              title={`点击临时聚拢「${item.project}」项目事项`}
-              className="inline-flex items-center gap-1 shrink-0 rounded hover:text-[var(--accent)] transition-colors"
-            >
-              {projectColorVar && (
-                <span
-                  className="h-2 w-2 rounded-full shrink-0"
-                  style={{ backgroundColor: projectColorVar }}
-                />
-              )}
-              <span className="font-medium">{item.project}</span>
-            </button>
-          ) : (
-            <span className="inline-flex items-center gap-1 shrink-0">
-              {projectColorVar && (
-                <span
-                  className="h-2 w-2 rounded-full shrink-0"
-                  style={{ backgroundColor: projectColorVar }}
-                />
-              )}
-              <span>{item.project}</span>
-            </span>
-          )}
+          <span className="inline-flex items-center gap-1.5 shrink-0">
+            {projectColorKey && <ProjectMark colorKey={projectColorKey} />}
+            <span>{item.project}</span>
+          </span>
           {subRight && (
             <>
               <span aria-hidden="true">·</span>
-              <span
-                onClick={onSelect}
-                className="truncate cursor-pointer"
-              >
+              <span onClick={onSelect} className="truncate cursor-pointer">
                 {subRight}
               </span>
             </>
@@ -328,12 +316,12 @@ export function WorkItemRow({
         </div>
       </div>
 
-      {/* Hover / Selected Actions + Explicit Detail Drawer Trigger */}
+      {/* Desktop Overlay Actions (absolute right-3 top-2 so right metadata is never squeezed) */}
       <div
-        className={`items-center gap-0.5 shrink-0 ${
-          selected || isReminderOpen || isFocus
-            ? 'flex'
-            : 'hidden sm:group-hover:flex sm:group-focus-within:flex'
+        className={`hidden sm:flex items-center gap-0.5 absolute right-3 top-2 rounded-md bg-[var(--bg-hover)]/95 px-1 py-0.5 transition-opacity duration-150 ${
+          actionsAlwaysVisible
+            ? 'opacity-100'
+            : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto'
         }`}
       >
         {onOpenDetail && (
@@ -345,7 +333,7 @@ export function WorkItemRow({
             }}
             aria-label={`打开「${item.title}」完整详情`}
             title="打开右侧完整详情抽屉"
-            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--accent)] transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--accent)] transition-colors whitespace-nowrap"
           >
             <PanelRightOpen className="h-3.5 w-3.5" />
             <span className="hidden md:inline">详情</span>
@@ -360,10 +348,10 @@ export function WorkItemRow({
           }}
           aria-label={isFocus ? `从今日重点移除「${item.title}」` : `设为今日重点「${item.title}」`}
           title={isFocus ? '取消今日重点 (S)' : '设为今日重点 (S)'}
-          className={`p-1.5 rounded-md transition-colors ${
+          className={`p-1 rounded transition-colors ${
             isFocus
-              ? 'text-[var(--sem-amber)]'
-              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]'
+              ? 'text-[var(--focus)]'
+              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)]'
           }`}
         >
           <Star className={`h-3.5 w-3.5 ${isFocus ? 'fill-current' : ''}`} />
@@ -382,7 +370,7 @@ export function WorkItemRow({
             }}
             aria-label={`为「${item.title}」设置提醒`}
             title="设置提醒 (R)"
-            className="p-1.5 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] transition-colors"
+            className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)] transition-colors"
           >
             <Bell className="h-3.5 w-3.5" />
           </button>
@@ -394,6 +382,93 @@ export function WorkItemRow({
             />
           )}
         </div>
+      </div>
+
+      {/* Mobile Touch Trigger: persistent "⋯" opening focus/reminder/detail/complete menu */}
+      <div
+        ref={mobileMenuRef}
+        className="sm:hidden absolute right-2 top-2.5"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <button
+          type="button"
+          onClick={() => setMobileMenuOpen((v) => !v)}
+          aria-label={`「${item.title}」更多操作`}
+          aria-expanded={mobileMenuOpen}
+          className="rounded-md p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+        >
+          <MoreHorizontal className="h-4 w-4" />
+        </button>
+
+        {mobileMenuOpen && (
+          <div
+            role="menu"
+            className="absolute right-0 top-8 z-30 w-40 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1 shadow-[var(--shadow-modal)] text-xs space-y-0.5"
+          >
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onToggleFocus();
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+            >
+              <Star
+                className={`h-3.5 w-3.5 ${
+                  isFocus ? 'fill-current text-[var(--focus)]' : 'text-[var(--text-muted)]'
+                }`}
+              />
+              <span>{isFocus ? '取消重点' : '设为重点'}</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                setRemPopoverOpen(true);
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+            >
+              <Bell className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+              <span>设置提醒</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                (onOpenDetail ?? onSelect)();
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+            >
+              <PanelRightOpen className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+              <span>查看详情</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                handleCompleteClick();
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[var(--done-text)] hover:bg-[var(--sem-green-soft)]"
+            >
+              <Check className="h-3.5 w-3.5" />
+              <span>{isDone ? '取消完成' : '标记完成'}</span>
+            </button>
+          </div>
+        )}
+
+        {isReminderOpen && (
+          <div className="absolute right-0 top-8 z-30">
+            <QuickReminderPopover
+              itemId={item.id}
+              dueDate={item.dueDate}
+              onClose={closeReminder}
+            />
+          </div>
+        )}
       </div>
     </div>
   );

@@ -105,7 +105,7 @@ export function OfflineFilePreviewPane({
           <div className="truncate text-xs font-semibold text-[var(--text-primary)]">
             {attachment.name}
           </div>
-          <div className="text-[11px] text-[var(--text-muted)] font-mono-num truncate">
+          <div className="text-xs text-[var(--text-muted)] font-mono-num truncate">
             {(attachment.size / 1024).toFixed(1)} KB
             {attachment.pairedPdfName ? ` · 配套 PDF：${attachment.pairedPdfName}` : ' · 离线本地预览'}
           </div>

@@ -131,7 +131,7 @@ function WorkbenchShell() {
         <div
           aria-hidden="true"
           onClick={() => selectItem(null)}
-          className="fixed inset-0 z-20 bg-black/25 xl:hidden"
+          className="fixed inset-0 z-[calc(var(--z-drawer)-1)] bg-black/25 xl:hidden"
         />
       )}
 
@@ -158,7 +158,7 @@ function WorkbenchShell() {
       {notices.length > 0 && (
         <div
           aria-live="polite"
-          className={`fixed bottom-16 md:bottom-11 z-50 flex max-w-[92vw] flex-col gap-2 transition-all ${
+          className={`fixed bottom-16 md:bottom-11 z-[var(--z-toast)] flex max-w-[92vw] flex-col gap-2 transition-all ${
             selectedItemId
               ? 'left-1/2 -translate-x-1/2 xl:left-auto xl:translate-x-0 xl:right-[480px]'
               : 'left-1/2 -translate-x-1/2 md:left-auto md:translate-x-0 md:right-5'

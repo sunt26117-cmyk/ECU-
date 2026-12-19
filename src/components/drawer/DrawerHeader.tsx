@@ -3,7 +3,6 @@ import {
   ArrowLeftRight,
   Bell,
   BookOpen,
-  Compass,
   GitBranch,
   MoreHorizontal,
   Plus,
@@ -11,21 +10,18 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { HW_GROUP_LABELS } from '../../data/principlesSeed';
 import { useWorkspace } from '../../store/useWorkspaceStore';
 import type { WorkItem, WorkItemKind } from '../../types/schema';
 import { QuickReminderPopover } from '../reminders/QuickReminderPopover';
 
 interface DrawerHeaderProps {
   item: WorkItem;
-  innerTab: 'detail' | 'files' | 'ecr';
   isFocus: boolean;
   onToggleFocus: () => void;
 }
 
 export function DrawerHeader({
   item,
-  innerTab,
   isFocus,
   onToggleFocus,
 }: DrawerHeaderProps) {
@@ -41,19 +37,7 @@ export function DrawerHeader({
   } = useWorkspace();
 
   const [remPopoverOpen, setRemPopoverOpen] = useState(false);
-  const [hwRuleOpen, setHwRuleOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
-
-  const isDone = item.status === '已完成' || item.status === '已关闭';
-  const hwRuleGroup: 'hw_debug' | 'hw_change' | 'hw_close' | 'hw_design' =
-    innerTab === 'ecr'
-      ? 'hw_change'
-      : item.kind === 'issue'
-      ? isDone
-        ? 'hw_close'
-        : 'hw_debug'
-      : 'hw_design';
-  const contextualHwRules = data.principles.filter((p) => p.group === hwRuleGroup);
 
   const parentItem = item.parentId
     ? data.workItems.find((w) => w.id === item.parentId) ?? null
@@ -122,7 +106,7 @@ export function DrawerHeader({
             title="今日重点"
             className={`rounded-md p-1.5 transition-colors ${
               isFocus
-                ? 'text-[var(--sem-amber)]'
+                ? 'text-[var(--focus)]'
                 : 'text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
             }`}
           >
@@ -134,7 +118,6 @@ export function DrawerHeader({
               type="button"
               onClick={() => {
                 setRemPopoverOpen((v) => !v);
-                setHwRuleOpen(false);
                 setMoreMenuOpen(false);
               }}
               aria-label="设置定时提醒"
@@ -152,64 +135,6 @@ export function DrawerHeader({
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              setRemPopoverOpen(false);
-              setHwRuleOpen(false);
-              setMoreMenuOpen(false);
-              setGuideQuickDrawerOpen(true);
-            }}
-            aria-label="侧滑查阅参考流程与离线文档"
-            title="查阅参考流程与文档（不丢失当前编辑）"
-            className="rounded-md p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--accent)] transition-colors"
-          >
-            <BookOpen className="h-4 w-4" />
-          </button>
-
-          {/* Contextual Hardware Rules Popover */}
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => {
-                setHwRuleOpen((v) => !v);
-                setRemPopoverOpen(false);
-                setMoreMenuOpen(false);
-              }}
-              aria-label="查看当前场景硬件准则"
-              title="硬件准则提示"
-              className={`rounded-md p-1.5 transition-colors ${
-                hwRuleOpen
-                  ? 'bg-[var(--bg-active)] text-[var(--accent)]'
-                  : 'text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              <Compass className="h-4 w-4" />
-            </button>
-            {hwRuleOpen && (
-              <div className="absolute right-0 top-9 z-30 w-80 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5 shadow-[var(--shadow-modal)]">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-semibold text-[var(--text-primary)]">
-                    车载硬件准则 · {HW_GROUP_LABELS[hwRuleGroup]}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setHwRuleOpen(false)}
-                    aria-label="关闭准则浮层"
-                    className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-                <ul className="space-y-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
-                  {contextualHwRules.map((r) => (
-                    <li key={r.id}>{r.content}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </div>
-
           {/* Overflow More Actions Menu (Convert / Link / Quick Guide / Delete) */}
           <div className="relative">
             <button
@@ -217,7 +142,6 @@ export function DrawerHeader({
               onClick={() => {
                 setMoreMenuOpen((v) => !v);
                 setRemPopoverOpen(false);
-                setHwRuleOpen(false);
               }}
               aria-label="更多操作"
               aria-expanded={moreMenuOpen}
@@ -287,7 +211,7 @@ export function DrawerHeader({
                   className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
                 >
                   <BookOpen className="h-3.5 w-3.5 text-[var(--text-muted)]" />
-                  <span>侧滑查阅指南与文档</span>
+                  <span>查阅参考流程与文档</span>
                 </button>
 
                 <div className="my-1 border-t border-[var(--border-hairline)]" />

@@ -101,8 +101,21 @@ export interface ToastNotice {
 
 export interface FocusFieldRequest {
   itemId: string;
-  field: 'verificationEvidence';
+  field: 'verificationEvidence' | 'title';
   ts: number;
+}
+
+export type LibraryTab = 'guide' | 'knowledge' | 'mind';
+
+export interface MindModeRequest {
+  mode: 'calm' | 'quick' | 'deep';
+  ts: number;
+}
+
+const LAST_LIBRARY_TAB_KEY = 'ecu_v26_last_library_tab';
+
+function isLibraryTab(tab: string | null | undefined): tab is LibraryTab {
+  return tab === 'guide' || tab === 'knowledge' || tab === 'mind';
 }
 
 interface WorkspaceContextValue {
@@ -110,11 +123,16 @@ interface WorkspaceContextValue {
   todayDate: string;
   activeTab: NavTab;
   setActiveTab: (tab: NavTab) => void;
+  lastLibraryTab: LibraryTab;
+  mindModeRequest: MindModeRequest | null;
+  openMindQuickMode: () => void;
+  clearMindModeRequest: () => void;
   quickCaptureTrigger: number;
   requestQuickCapture: () => void;
   selectedItemId: string | null;
   selectItem: (id: string | null) => void;
   focusFieldRequest: FocusFieldRequest | null;
+  requestFocusField: (itemId: string, field: FocusFieldRequest['field']) => void;
   clearFocusFieldRequest: () => void;
   flushNow: () => boolean;
   lastSavedAt: number | null;
@@ -335,7 +353,43 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     Array<{ updater: (prev: WorkspaceData) => WorkspaceData; immediate: boolean }>
   >([]);
 
-  const [activeTab, setActiveTab] = useState<NavTab>('today');
+  const [activeTab, setActiveTabState] = useState<NavTab>('today');
+  const [lastLibraryTab, setLastLibraryTab] = useState<LibraryTab>(() => {
+    try {
+      const saved =
+        typeof localStorage !== 'undefined'
+          ? localStorage.getItem(LAST_LIBRARY_TAB_KEY)
+          : null;
+      return isLibraryTab(saved) ? saved : 'knowledge';
+    } catch {
+      return 'knowledge';
+    }
+  });
+  const [mindModeRequest, setMindModeRequest] = useState<MindModeRequest | null>(null);
+
+  const setActiveTab = useCallback((tab: NavTab) => {
+    setActiveTabState(tab);
+    if (isLibraryTab(tab)) {
+      setLastLibraryTab(tab);
+      try {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem(LAST_LIBRARY_TAB_KEY, tab);
+        }
+      } catch {
+        // ignore storage quota / private mode error
+      }
+    }
+  }, []);
+
+  const openMindQuickMode = useCallback(() => {
+    setActiveTab('mind');
+    setMindModeRequest({ mode: 'quick', ts: Date.now() });
+  }, [setActiveTab]);
+
+  const clearMindModeRequest = useCallback(() => {
+    setMindModeRequest(null);
+  }, []);
+
   const [quickCaptureTrigger, setQuickCaptureTrigger] = useState(0);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [focusFieldRequest, setFocusFieldRequest] = useState<FocusFieldRequest | null>(
@@ -720,7 +774,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   // Global keyboard shortcuts: Ctrl+K / Cmd+K, Shift+/ (?) Help, and Esc layered closing
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.isComposing || e.keyCode === 229) return;
+      if (e.isComposing || e.keyCode === 229 || e.defaultPrevented) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setCommandPaletteOpen((v) => !v);
@@ -779,6 +833,13 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     }
     setSelectedItemId(id);
   }, []);
+
+  const requestFocusField = useCallback(
+    (itemId: string, field: FocusFieldRequest['field']) => {
+      setFocusFieldRequest({ itemId, field, ts: Date.now() });
+    },
+    []
+  );
 
   // WorkItem CRUD
   const createWorkItem = useCallback(
@@ -2446,11 +2507,16 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       todayDate,
       activeTab,
       setActiveTab,
+      lastLibraryTab,
+      mindModeRequest,
+      openMindQuickMode,
+      clearMindModeRequest,
       quickCaptureTrigger,
       requestQuickCapture,
       selectedItemId,
       selectItem,
       focusFieldRequest,
+      requestFocusField,
       clearFocusFieldRequest: () => setFocusFieldRequest(null),
       flushNow,
       lastSavedAt,
@@ -2553,11 +2619,17 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       data,
       todayDate,
       activeTab,
+      setActiveTab,
+      lastLibraryTab,
+      mindModeRequest,
+      openMindQuickMode,
+      clearMindModeRequest,
       quickCaptureTrigger,
       requestQuickCapture,
       selectedItemId,
       selectItem,
       focusFieldRequest,
+      requestFocusField,
       flushNow,
       lastSavedAt,
       storageError,

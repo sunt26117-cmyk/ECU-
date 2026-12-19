@@ -1,6 +1,7 @@
 import React from 'react';
-import { Database, ShieldCheck, X } from 'lucide-react';
+import { Database, ShieldCheck } from 'lucide-react';
 import { useWorkspace } from '../../store/useWorkspaceStore';
+import { Dialog } from '../common/Dialog';
 
 export function MigrationPreviewModal() {
   const { migrationPreview, dismissMigrationPreview, confirmMigration } =
@@ -11,35 +12,19 @@ export function MigrationPreviewModal() {
   const { detectedVersion, sourceType, counts, fieldMappings } = migrationPreview;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="旧版数据无损迁移预览"
-        className="w-full max-w-xl rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 shadow-[var(--shadow-modal)] space-y-4"
-      >
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <Database className="h-5 w-5 text-[var(--accent)] shrink-0" />
-            <div>
-              <h2 className="text-base font-semibold text-[var(--text-primary)]">
-                检测到旧版 ECU 工作台数据（{detectedVersion}）
-              </h2>
-              <p className="text-xs text-[var(--text-muted)]">
-                来源：{sourceType === 'localStorage' ? '浏览器本地存储' : '导入的旧版 JSON 备份'} · 确认前将自动下载原始快照防丢
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={dismissMigrationPreview}
-            aria-label="暂不迁移"
-            className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
+    <Dialog
+      open={Boolean(migrationPreview)}
+      onClose={dismissMigrationPreview}
+      title={`检测到旧版 ECU 工作台数据（${detectedVersion}）`}
+      subtitle={`来源：${
+        sourceType === 'localStorage' ? '浏览器本地存储' : '导入的旧版 JSON 备份'
+      } · 确认前将自动下载原始快照防丢`}
+      size="md"
+      dismissOnScrim={false}
+      headerIcon={<Database className="h-5 w-5 text-[var(--accent)]" />}
+      closeLabel="暂不迁移"
+    >
+      <div className="overflow-y-auto p-5 space-y-4">
         <div className="grid grid-cols-3 sm:grid-cols-5 gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3 text-center">
           {[
             { label: '任务', value: counts.tasks },
@@ -63,9 +48,7 @@ export function MigrationPreviewModal() {
         </div>
 
         <div className="space-y-1.5">
-          <div className="text-xs font-semibold text-[var(--text-primary)]">
-            无损字段映射摘要
-          </div>
+          <div className="t-section">无损字段映射摘要</div>
           <ul className="space-y-1 text-xs text-[var(--text-secondary)] leading-relaxed">
             {fieldMappings.map((m) => (
               <li key={m}>· {m}</li>
@@ -97,6 +80,6 @@ export function MigrationPreviewModal() {
           </button>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 }

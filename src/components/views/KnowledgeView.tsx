@@ -1,12 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Edit3, Pin, Plus, Search, Trash2, X } from 'lucide-react';
 import {
-  getProjectColorVar,
+  getProjectColorKey,
   resolveWorkCategories,
 } from '../../engines/workspaceConfigEngine';
 import { useWorkspace } from '../../store/useWorkspaceStore';
 import type { EngineeringDecision, QuickNote } from '../../types/schema';
+import { ProjectMark } from '../common/ProjectMark';
 import { ExperienceTabPanel } from '../knowledge/ExperienceTabPanel';
+import { LibraryHeader } from '../layout/LibraryHeader';
 
 type KnowledgeTab = 'edr' | 'experience' | 'notes' | 'history';
 
@@ -188,65 +190,57 @@ export function KnowledgeView() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-[1060px] px-4 sm:px-7 py-5 pb-24 md:pb-14 space-y-5">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-[var(--text-primary)]">
-            工程知识库
-          </h1>
-          <p className="text-xs text-[var(--text-muted)] mt-0.5">
-            重要决策留依据，四步法沉淀带适用电路与副作用的工程经验，避免盲目套用。
-          </p>
+    <div className="mx-auto w-full max-w-[1040px] px-4 sm:px-7 py-5 pb-24 md:pb-14 space-y-5">
+      <LibraryHeader subtitle="重要决策留依据，四步法沉淀带适用电路与副作用的工程经验" />
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div
+          role="tablist"
+          aria-label="知识库子分类"
+          className="flex items-center gap-1 rounded-lg bg-[var(--bg-subtle)] p-1"
+        >
+          {(
+            [
+              { id: 'edr', label: `工程决策 (${data.decisions.length})` },
+              {
+                id: 'experience',
+                label:
+                  pendingKnowledgeItems.length > 0
+                    ? `工程经验 (${data.experiences.length} · 待沉淀 ${pendingKnowledgeItems.length})`
+                    : `工程经验 (${data.experiences.length})`,
+              },
+              { id: 'notes', label: `快速笔记 (${data.notes.length})` },
+              { id: 'history', label: `历史问题 (${closedIssues.length})` },
+            ] as const
+          ).map((t) => (
+            <button
+              key={t.id}
+              role="tab"
+              type="button"
+              aria-selected={tab === t.id}
+              onClick={() => setTab(t.id)}
+              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                tab === t.id
+                  ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="按项目/器件/关键词秒搜…"
-              className="workbench-input !w-52 !pl-8 !py-1.5"
-            />
-          </div>
-
-          <div
-            role="tablist"
-            className="flex items-center gap-1 rounded-lg bg-[var(--bg-subtle)] p-1"
-          >
-            {(
-              [
-                { id: 'edr', label: `工程决策 (${data.decisions.length})` },
-                {
-                  id: 'experience',
-                  label:
-                    pendingKnowledgeItems.length > 0
-                      ? `工程经验 (${data.experiences.length} · 待沉淀 ${pendingKnowledgeItems.length})`
-                      : `工程经验 (${data.experiences.length})`,
-                },
-                { id: 'notes', label: `快速笔记 (${data.notes.length})` },
-                { id: 'history', label: `历史问题 (${closedIssues.length})` },
-              ] as const
-            ).map((t) => (
-              <button
-                key={t.id}
-                role="tab"
-                type="button"
-                aria-selected={tab === t.id}
-                onClick={() => setTab(t.id)}
-                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
-                  tab === t.id
-                    ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="按项目/器件/关键词秒搜…"
+            className="workbench-input !w-56 !pl-8 !py-1.5"
+          />
         </div>
-      </header>
+      </div>
 
       {/* TAB 1: Engineering Decision Records (EDR) */}
       {tab === 'edr' && (
@@ -346,7 +340,7 @@ export function KnowledgeView() {
 
           <div className="space-y-3">
             {filteredDecisions.map((dec) => {
-              const pColor = getProjectColorVar(dec.project, data.projects);
+              const pColorKey = getProjectColorKey(dec.project, data.projects);
               return (
                 <article key={dec.id} className="workbench-card p-5 space-y-3">
                   <div className="flex items-start justify-between gap-2">
@@ -355,10 +349,7 @@ export function KnowledgeView() {
                         {dec.title}
                       </h2>
                       <div className="mt-0.5 flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
-                        <span
-                          className="h-2 w-2 rounded-full shrink-0"
-                          style={{ backgroundColor: pColor }}
-                        />
+                        <ProjectMark colorKey={pColorKey} />
                         <span>{dec.project}</span>
                         <span>·</span>
                         <span>{dec.domain}</span>
@@ -505,7 +496,7 @@ export function KnowledgeView() {
           <div className="space-y-3">
             {filteredNotes.map((note) => {
               const isSelected = selectedNote?.id === note.id;
-              const pColor = getProjectColorVar(note.project, data.projects);
+              const pColorKey = getProjectColorKey(note.project, data.projects);
               return (
                 <article
                   key={note.id}
@@ -532,10 +523,7 @@ export function KnowledgeView() {
                         </h3>
                       </div>
                       <div className="mt-0.5 flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
-                        <span
-                          className="h-2 w-2 rounded-full shrink-0"
-                          style={{ backgroundColor: pColor }}
-                        />
+                        <ProjectMark colorKey={pColorKey} />
                         <span>{note.project}</span>
                         <span>·</span>
                         <span>{note.category}</span>

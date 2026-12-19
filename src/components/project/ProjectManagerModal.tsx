@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Check, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Check, Trash2 } from 'lucide-react';
 import {
   countProjectLinkedEntities,
   getProjectColorKey,
@@ -9,6 +9,8 @@ import {
 } from '../../engines/workspaceConfigEngine';
 import { useWorkspace } from '../../store/useWorkspaceStore';
 import type { ProjectColorKey, ProjectProfile } from '../../types/schema';
+import { Dialog } from '../common/Dialog';
+import { ProjectMark } from '../common/ProjectMark';
 
 interface ProjectManagerModalProps {
   open: boolean;
@@ -62,15 +64,6 @@ export function ProjectManagerModal({
     setTargetProject(firstOther?.name ?? '');
   }, [open, project, data.projects]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
-
   const counts = useMemo(
     () => countProjectLinkedEntities(data, project.name),
     [data, project.name]
@@ -120,35 +113,16 @@ export function ProjectManagerModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label={`管理项目 ${project.name}`}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={`项目管理 · ${project.name}`}
+      subtitle="修改名称会自动级联更新所有任务、问题、决策、样机与 V 模型记录"
+      size="md"
+      dismissOnScrim={false}
+      closeLabel="关闭项目管理窗口"
     >
-      <div className="w-full max-w-[540px] max-h-[88vh] overflow-y-auto rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-xl">
-        <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-5 py-4">
-          <div>
-            <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-              项目管理 · {project.name}
-            </h2>
-            <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-              修改名称会自动级联更新所有任务、问题、决策、样机与 V 模型记录
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="关闭项目管理窗口"
-            className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
+      <div className="flex-1 overflow-y-auto">
         <form onSubmit={handleSave} className="p-5 space-y-4">
           {formError && (
             <div className="rounded-lg border border-[var(--sem-red)]/30 bg-[var(--sem-red-soft)] px-3 py-2 text-xs text-[var(--sem-red-text)]">
@@ -204,10 +178,7 @@ export function ProjectManagerModal({
                         : 'border-[var(--border-control)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
                     }`}
                   >
-                    <span
-                      className="h-2.5 w-2.5 rounded-full shrink-0"
-                      style={{ backgroundColor: c.cssVar }}
-                    />
+                    <ProjectMark colorKey={c.key} />
                     <span>{c.label}</span>
                     {selected && <Check className="h-3 w-3 text-[var(--accent)]" />}
                   </button>
@@ -375,6 +346,6 @@ export function ProjectManagerModal({
           )}
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 }

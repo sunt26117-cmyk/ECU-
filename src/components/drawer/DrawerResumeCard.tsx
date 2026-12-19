@@ -7,8 +7,19 @@ interface DrawerResumeCardProps {
   item: WorkItem;
 }
 
+const RESUME_STALE_MS = 4 * 60 * 60 * 1000;
+
 export function DrawerResumeCard({ item }: DrawerResumeCardProps) {
   const { updateWorkItem, lastSavedAt, isReadOnlyTab } = useWorkspace();
+
+  const hasFirstStep = Boolean(item.resume.firstStepBack?.trim());
+  const updatedMs = item.updatedAt ? Date.parse(item.updatedAt) : NaN;
+  const isStale =
+    Number.isFinite(updatedMs) && Date.now() - updatedMs > RESUME_STALE_MS;
+
+  if (!hasFirstStep && !isStale) {
+    return null;
+  }
 
   const savedLabel = lastSavedAt
     ? `已自动保存 ${new Date(lastSavedAt).toLocaleTimeString('zh-CN', {

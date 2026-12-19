@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Check, ChevronDown, ChevronUp, Trash2, X } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, Check, Trash2, X } from 'lucide-react';
 import {
   computeContextAdvice,
   evaluateItemAlerts,
@@ -17,6 +17,7 @@ import { DrawerEcrPanel } from '../drawer/DrawerEcrPanel';
 import { DrawerHeader } from '../drawer/DrawerHeader';
 import { DrawerIssueDiagnosis } from '../drawer/DrawerIssueDiagnosis';
 import { DrawerMetadataSection } from '../drawer/DrawerMetadataSection';
+import { DrawerPropertyBar } from '../drawer/DrawerPropertyBar';
 import { DrawerResumeCard } from '../drawer/DrawerResumeCard';
 
 export function WorkItemDrawer() {
@@ -40,38 +41,40 @@ export function WorkItemDrawer() {
   );
 
   const [innerTab, setInnerTab] = useState<'detail' | 'files' | 'ecr'>('detail');
-  const [headerCompact, setHeaderCompact] = useState(false);
+  const [moreMetaOpen, setMoreMetaOpen] = useState(false);
   const [highlightVerify, setHighlightVerify] = useState(false);
+  const [titleDraft, setTitleDraft] = useState(item?.title ?? '');
+  const titleInputRef = useRef<HTMLInputElement | null>(null);
 
-  // React to store-level verification gate focus requests
+  // Sync local title draft whenever switching items or external title updates occur
   useEffect(() => {
-    if (
-      focusFieldRequest &&
-      item &&
-      focusFieldRequest.itemId === item.id &&
-      focusFieldRequest.field === 'verificationEvidence'
-    ) {
+    setTitleDraft(item?.title ?? '');
+  }, [item?.id, item?.title]);
+
+  // Reset highlight & secondary attributes fold when switching items
+  useEffect(() => {
+    setHighlightVerify(false);
+    setMoreMetaOpen(false);
+  }, [selectedItemId]);
+
+  // React to store-level focus requests (verification gate or 'e' shortcut title focus)
+  useEffect(() => {
+    if (!focusFieldRequest || !item || focusFieldRequest.itemId !== item.id) {
+      return;
+    }
+    if (focusFieldRequest.field === 'verificationEvidence') {
       setInnerTab('detail');
-      setHeaderCompact(false);
+      setMoreMetaOpen(true);
       setHighlightVerify(true);
+      clearFocusFieldRequest();
+    } else if (focusFieldRequest.field === 'title') {
+      requestAnimationFrame(() => {
+        titleInputRef.current?.focus();
+        titleInputRef.current?.select();
+      });
       clearFocusFieldRequest();
     }
   }, [focusFieldRequest, item, clearFocusFieldRequest]);
-
-  // Reset compact/highlight when switching items
-  useEffect(() => {
-    setHighlightVerify(false);
-    setHeaderCompact(false);
-  }, [selectedItemId]);
-
-  const handleSelectInnerTab = (nextTab: 'detail' | 'files' | 'ecr') => {
-    setInnerTab(nextTab);
-    if (nextTab === 'files' || nextTab === 'ecr') {
-      setHeaderCompact(true);
-    } else {
-      setHeaderCompact(false);
-    }
-  };
 
   useEffect(() => {
     if (item?.verificationEvidence?.trim() && highlightVerify) {
@@ -112,6 +115,17 @@ export function WorkItemDrawer() {
   const isDone = item.status === '已完成' || item.status === '已关闭';
   const firedOnItem = item.reminders.filter((r) => r.status === 'fired');
 
+  const commitTitleDraft = () => {
+    const clean = titleDraft.trim();
+    if (!clean) {
+      setTitleDraft(item.title);
+      return;
+    }
+    if (clean !== item.title) {
+      updateWorkItem(item.id, { title: clean });
+    }
+  };
+
   const handleUploadFiles = async (files: FileList | File[]) => {
     const arr = Array.from(files);
     if (arr.length === 0) return;
@@ -148,24 +162,15 @@ export function WorkItemDrawer() {
     }
   };
 
-  const candidateDependencies = data.workItems.filter(
-    (w) =>
-      w.id !== item.id &&
-      w.project === item.project &&
-      w.status !== '已完成' &&
-      w.status !== '已关闭'
-  );
-
   return (
     <aside
       aria-label="工作项详情抽屉"
       onPaste={handlePaste}
-      className="fixed inset-y-0 right-0 z-40 flex w-full max-w-[480px] flex-col border-l border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[var(--shadow-drawer)]"
+      className="fixed inset-y-0 right-0 z-[var(--z-drawer)] flex w-full max-w-[460px] flex-col border-l border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[var(--shadow-drawer)]"
     >
-      {/* 1. Modular Header + Overflow Actions + Parent/Child Links */}
+      {/* 1. Simplified Header + Overflow Actions + Parent/Child Links */}
       <DrawerHeader
         item={item}
-        innerTab={innerTab}
         isFocus={isFocus}
         onToggleFocus={() => toggleFocusForDate(todayDate, item.id)}
       />
@@ -231,61 +236,44 @@ export function WorkItemDrawer() {
           </div>
         )}
 
-        {/* Title + Header Collapse Toggle */}
-        <div className="flex items-start gap-2">
+        {/* 3. Local-state Title Input (commits onBlur / Enter) */}
+        <div>
           <input
+            ref={titleInputRef}
             type="text"
-            value={item.title}
-            onChange={(e) => updateWorkItem(item.id, { title: e.target.value })}
+            value={titleDraft}
+            onChange={(e) => setTitleDraft(e.target.value)}
+            onBlur={commitTitleDraft}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                commitTitleDraft();
+                e.currentTarget.blur();
+              } else if (e.key === 'Escape') {
+                setTitleDraft(item.title);
+                e.currentTarget.blur();
+              }
+            }}
             aria-label="事项标题"
             placeholder="输入标题…"
-            className="flex-1 bg-transparent text-base font-semibold text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+            className="workbench-field-inline w-full py-1 text-base font-semibold text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
           />
-          <button
-            type="button"
-            onClick={() => setHeaderCompact((v) => !v)}
-            title={headerCompact ? '展开中断恢复与属性区' : '折叠头部以放大编辑区'}
-            className="inline-flex items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2 py-1 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] shrink-0 whitespace-nowrap"
-          >
-            {headerCompact ? (
-              <>
-                <ChevronDown className="h-3.5 w-3.5" />
-                展开属性
-              </>
-            ) : (
-              <>
-                <ChevronUp className="h-3.5 w-3.5" />
-                精简头部
-              </>
-            )}
-          </button>
         </div>
 
-        {/* Collapsible Resume + Metadata Region */}
-        {headerCompact ? (
-          <button
-            type="button"
-            onClick={() => setHeaderCompact(false)}
-            className="flex w-full items-center justify-between gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-left text-xs text-[var(--text-secondary)] hover:border-[var(--accent)]/40"
-          >
-            <span className="truncate font-mono-num">
-              {item.status} · {item.priority}
-              {item.dueDate ? ` · 截止 ${item.dueDate}` : ''}
-              {item.resume.firstStepBack ? ` · 下一步：${item.resume.firstStepBack}` : ''}
-            </span>
-            <span className="shrink-0 text-[var(--accent)]">展开</span>
-          </button>
-        ) : (
-          <>
-            {/* 3. 3-Line Resume Card */}
-            <DrawerResumeCard item={item} />
+        {/* 4. Compact Property Chip Strip (Status / Priority / Due Date / Risk) */}
+        <DrawerPropertyBar item={item} />
 
-            {/* 4. Core Status & Metadata Bar */}
-            <DrawerMetadataSection item={item} />
-          </>
-        )}
+        {/* 5. Conditional 3-Line Resume Card (only when firstStepBack non-empty or >4h since update) */}
+        <DrawerResumeCard item={item} />
 
-        {/* 5. Three Embedded Tabs */}
+        {/* 6. Collapsible More Attributes (Domain, Phase, Waiting, Commitment, Dependencies, Reminders) */}
+        <DrawerMetadataSection
+          item={item}
+          open={moreMetaOpen}
+          onToggleOpen={() => setMoreMetaOpen((v) => !v)}
+        />
+
+        {/* 7. Three Embedded Tabs */}
         <div>
           <div
             role="tablist"
@@ -303,7 +291,7 @@ export function WorkItemDrawer() {
                 role="tab"
                 type="button"
                 aria-selected={innerTab === t.id}
-                onClick={() => handleSelectInnerTab(t.id)}
+                onClick={() => setInnerTab(t.id)}
                 className={`flex-1 rounded-md py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                   innerTab === t.id
                     ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
@@ -320,9 +308,7 @@ export function WorkItemDrawer() {
               {item.kind !== 'issue' ? (
                 <>
                   <label className="block">
-                    <span className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                      任务说明
-                    </span>
+                    <span className="block t-label mb-1">任务说明</span>
                     <textarea
                       rows={3}
                       value={item.description ?? ''}
@@ -330,13 +316,11 @@ export function WorkItemDrawer() {
                         updateWorkItem(item.id, { description: e.target.value })
                       }
                       placeholder="背景、边界条件或技术细节…"
-                      className="w-full rounded-lg border border-[var(--border-control)] bg-[var(--bg-canvas)] p-2.5 text-xs leading-relaxed text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
+                      className="workbench-textarea"
                     />
                   </label>
                   <label className="block">
-                    <span className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                      交付物 / 验收标准
-                    </span>
+                    <span className="block t-label mb-1">交付物 / 验收标准</span>
                     <input
                       type="text"
                       value={item.deliverable ?? ''}
@@ -359,44 +343,6 @@ export function WorkItemDrawer() {
               <div className="pt-2 border-t border-[var(--border-hairline)]">
                 <DrawerChecklistRecurrence item={item} />
               </div>
-
-              {/* Upstream dependency selector */}
-              {candidateDependencies.length > 0 && (
-                <div className="pt-2 border-t border-[var(--border-hairline)]">
-                  <span className="block text-xs text-[var(--text-muted)] mb-1.5">
-                    前置依赖任务（勾选本项依赖的上游任务）
-                  </span>
-                  <div className="max-h-28 overflow-y-auto space-y-1">
-                    {candidateDependencies.map((dep) => {
-                      const checked = (item.blockedByIds ?? []).includes(dep.id);
-                      return (
-                        <label
-                          key={dep.id}
-                          className="flex items-center gap-2 text-xs text-[var(--text-secondary)] cursor-pointer py-0.5"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={(e) => {
-                              const prev = item.blockedByIds ?? [];
-                              updateWorkItem(item.id, {
-                                blockedByIds: e.target.checked
-                                  ? [...prev, dep.id]
-                                  : prev.filter((x) => x !== dep.id),
-                              });
-                            }}
-                            className="rounded accent-[var(--accent)]"
-                          />
-                          <span className="font-mono-num text-[var(--text-muted)]">
-                            {dep.id}
-                          </span>
-                          <span className="truncate">{dep.title}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
             </div>
           )}
 
@@ -407,10 +353,10 @@ export function WorkItemDrawer() {
           {innerTab === 'ecr' && <DrawerEcrPanel item={item} />}
         </div>
 
-        {/* 6. Silent Collapsed Context Advisor Bar */}
+        {/* 8. Silent Collapsed Context Advisor Bar */}
         <DrawerContextAdvisor advice={advice} />
 
-        {/* 7. Progress Log Stream */}
+        {/* 9. Progress Log Stream */}
         <DrawerLogsSection item={item} />
       </div>
 
@@ -422,7 +368,7 @@ export function WorkItemDrawer() {
           className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
             isDone
               ? 'border border-[var(--border-strong)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
-              : 'bg-[var(--accent-solid)] text-[var(--on-accent)] hover:brightness-[0.92]'
+              : 'bg-[var(--done-solid)] text-[var(--on-accent)] hover:brightness-[0.92]'
           }`}
         >
           <Check className="h-3.5 w-3.5" />

@@ -21,6 +21,17 @@ function parseThemeBlock(css: string, selector: ':root' | '.dark'): Record<strin
   return tokens;
 }
 
+function resolveToken(tokens: Record<string, string>, key: string, depth = 0): string {
+  assert.ok(depth < 5, `Circular CSS variable reference at ${key}`);
+  const raw = tokens[key];
+  assert.ok(raw, `Missing CSS variable ${key} in theme.css`);
+  const varMatch = raw.match(/^var\((--[a-z0-9-]+)\)$/i);
+  if (varMatch) {
+    return resolveToken(tokens, varMatch[1], depth + 1);
+  }
+  return raw;
+}
+
 function parseColor(value: string): RGBA {
   if (value.startsWith('#')) {
     const hex = value.slice(1);
@@ -169,6 +180,100 @@ describe('WCAG 2.x Contrast Audit for theme.css', () => {
             r >= 3.0,
             `${theme.name} --border-control (${t['--border-control']}) on ${surfKey} (${t[surfKey]}) = ${r.toFixed(2)}:1 < 3.0`
           );
+        }
+      });
+
+      it('focus token (--focus) achieves >= 4.5:1 on surface, canvas, and focus-soft', () => {
+        const focus = parseColor(resolveToken(t, '--focus'));
+        const surface = parseColor(resolveToken(t, '--bg-surface'));
+        const canvas = parseColor(resolveToken(t, '--bg-canvas'));
+        const focusSoft = compositeOver(
+          parseColor(resolveToken(t, '--focus-soft')),
+          surface
+        );
+
+        for (const [label, bg] of [
+          ['--bg-surface', surface],
+          ['--bg-canvas', canvas],
+          ['--focus-soft', focusSoft],
+        ] as const) {
+          const r = contrastRatio(focus, bg);
+          assert.ok(
+            r >= 4.5,
+            `${theme.name} --focus (${t['--focus']}) on ${label} = ${r.toFixed(2)}:1 < 4.5`
+          );
+        }
+      });
+
+      it('done circle (--done-solid with --on-accent icon >= 3.0:1) and --done-text (>= 4.5:1)', () => {
+        const doneSolid = parseColor(resolveToken(t, '--done-solid'));
+        const onAccent = parseColor(resolveToken(t, '--on-accent'));
+        const iconRatio = contrastRatio(onAccent, doneSolid);
+        assert.ok(
+          iconRatio >= 3.0,
+          `${theme.name} --on-accent on --done-solid (${t['--done-solid']}) = ${iconRatio.toFixed(2)}:1 < 3.0`
+        );
+
+        const doneText = parseColor(resolveToken(t, '--done-text'));
+        const surface = parseColor(resolveToken(t, '--bg-surface'));
+        const textRatio = contrastRatio(doneText, surface);
+        assert.ok(
+          textRatio >= 4.5,
+          `${theme.name} --done-text on --bg-surface = ${textRatio.toFixed(2)}:1 < 4.5`
+        );
+      });
+
+      it('sidebar badge pills and rail accent achieve >= 4.5:1', () => {
+        const onAccent = parseColor(resolveToken(t, '--on-accent'));
+        const redBg = parseColor(resolveToken(t, '--rail-badge-red'));
+        const redRatio = contrastRatio(onAccent, redBg);
+        assert.ok(
+          redRatio >= 4.5,
+          `${theme.name} --on-accent on --rail-badge-red (${t['--rail-badge-red']}) = ${redRatio.toFixed(2)}:1 < 4.5`
+        );
+
+        const amberBg = parseColor(resolveToken(t, '--rail-badge-amber'));
+        const amberFg = parseColor(resolveToken(t, '--rail-badge-amber-fg'));
+        const amberRatio = contrastRatio(amberFg, amberBg);
+        assert.ok(
+          amberRatio >= 4.5,
+          `${theme.name} --rail-badge-amber-fg on --rail-badge-amber = ${amberRatio.toFixed(2)}:1 < 4.5`
+        );
+
+        const railAccent = parseColor(resolveToken(t, '--rail-accent'));
+        for (const railBg of ['--rail-bg', '--rail-bg-end']) {
+          const r = contrastRatio(railAccent, parseColor(resolveToken(t, railBg)));
+          assert.ok(
+            r >= 4.5,
+            `${theme.name} --rail-accent on ${railBg} = ${r.toFixed(2)}:1 < 4.5`
+          );
+        }
+      });
+
+      it('all 6 project colors achieve >= 3.0:1 non-text contrast against surface and canvas', () => {
+        const projKeys = [
+          '--proj-indigo',
+          '--proj-teal',
+          '--proj-amber',
+          '--proj-purple',
+          '--proj-rose',
+          '--proj-emerald',
+        ];
+        const surface = parseColor(resolveToken(t, '--bg-surface'));
+        const canvas = parseColor(resolveToken(t, '--bg-canvas'));
+
+        for (const key of projKeys) {
+          const c = parseColor(resolveToken(t, key));
+          for (const [surfLabel, bg] of [
+            ['--bg-surface', surface],
+            ['--bg-canvas', canvas],
+          ] as const) {
+            const r = contrastRatio(c, bg);
+            assert.ok(
+              r >= 3.0,
+              `${theme.name} ${key} (${t[key]}) on ${surfLabel} = ${r.toFixed(2)}:1 < 3.0`
+            );
+          }
         }
       });
     });

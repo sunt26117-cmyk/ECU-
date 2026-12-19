@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { CheckCircle2, Moon, X } from 'lucide-react';
+import { CheckCircle2, Moon } from 'lucide-react';
 import { addDays, formatDateISO } from '../../data/demoSeed';
 import { computeSnoozeTime } from '../../engines/reminderEngine';
 import { useWorkspace } from '../../store/useWorkspaceStore';
+import { Dialog } from '../common/Dialog';
 
 export function EveningReviewModal() {
   const {
@@ -75,35 +76,15 @@ export function EveningReviewModal() {
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-      onClick={() => setEveningReviewOpen(false)}
+    <Dialog
+      open={eveningReviewOpen}
+      onClose={() => setEveningReviewOpen(false)}
+      title="30 秒下班核查"
+      size="md"
+      headerIcon={<Moon className="h-4 w-4 text-[var(--accent)]" />}
+      closeLabel="关闭下班核查"
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="下班核查"
-        className="flex max-h-[85vh] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[var(--shadow-modal)]"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-5 py-4">
-          <div className="flex items-center gap-2">
-            <Moon className="h-4 w-4 text-[var(--accent)]" />
-            <h2 className="text-base font-semibold text-[var(--text-primary)]">
-              30 秒下班核查
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={() => setEveningReviewOpen(false)}
-            aria-label="关闭下班核查"
-            className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        <div className="flex-1 overflow-y-auto p-5 space-y-5">
+      <div className="flex-1 overflow-y-auto p-5 space-y-5">
           {/* Step 1: Missing next step */}
           <section className="space-y-2">
             <h3 className="text-xs font-semibold text-[var(--text-primary)]">
@@ -261,7 +242,6 @@ export function EveningReviewModal() {
             收工并保存
           </button>
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }

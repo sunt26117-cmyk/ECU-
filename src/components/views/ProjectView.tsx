@@ -4,7 +4,7 @@ import { formatDateISO } from '../../data/demoSeed';
 import { countDownstreamDependents } from '../../engines/priorityScorer';
 import { buildProjectOnePager } from '../../engines/projectSummary';
 import {
-  getProjectColorVar,
+  getProjectColorKey,
   pickNextProjectColor,
   PROJECT_COLOR_PALETTE,
   resolveProjectPhases,
@@ -12,6 +12,7 @@ import {
 } from '../../engines/workspaceConfigEngine';
 import { useWorkspace } from '../../store/useWorkspaceStore';
 import type { ProjectColorKey, ProjectPhase, WorkItemKind } from '../../types/schema';
+import { ProjectMark } from '../common/ProjectMark';
 import { WorkItemRow } from '../common/WorkItemRow';
 import { EcrSandboxPanel } from '../project/EcrSandboxPanel';
 import { ProjectManagerModal } from '../project/ProjectManagerModal';
@@ -96,7 +97,7 @@ export function ProjectView() {
 
   if (!activeProj || !onePager) return null;
 
-  const activeProjColorVar = getProjectColorVar(activeProj.name, data.projects);
+  const activeProjColorKey = getProjectColorKey(activeProj.name, data.projects);
 
   const projectActiveItems = data.workItems.filter(
     (w) =>
@@ -156,7 +157,7 @@ export function ProjectView() {
           <div className="flex flex-wrap items-center gap-1.5">
             {data.projects.map((p) => {
               const isCurrent = p.name === activeProj.name;
-              const pColor = getProjectColorVar(p.name, data.projects);
+              const pColorKey = getProjectColorKey(p.name, data.projects);
               return (
                 <button
                   key={p.id}
@@ -168,10 +169,7 @@ export function ProjectView() {
                       : 'border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
                   }`}
                 >
-                  <span
-                    className="h-2.5 w-2.5 rounded-full shrink-0 ring-1 ring-white/50"
-                    style={{ backgroundColor: isCurrent ? '#ffffff' : pColor }}
-                  />
+                  <ProjectMark colorKey={pColorKey} inverted={isCurrent} />
                   <span>{p.name}</span>
                 </button>
               );
@@ -247,21 +245,22 @@ export function ProjectView() {
                 </option>
               ))}
             </select>
-            <div className="flex items-center gap-1" aria-label="选择项目标识色">
+            <div className="flex items-center gap-1.5" aria-label="选择项目标识色">
               {PROJECT_COLOR_PALETTE.map((c) => (
                 <button
                   key={c.key}
                   type="button"
                   title={c.label}
-                  aria-label={`项目颜色 ${c.label}`}
+                  aria-label={`项目标识 ${c.label}`}
                   onClick={() => setNewProjColor(c.key)}
-                  className={`h-5 w-5 rounded-full transition-transform ${
+                  className={`flex h-6 w-6 items-center justify-center rounded-md border transition-transform ${
                     newProjColor === c.key
-                      ? 'scale-110 ring-2 ring-offset-1 ring-[var(--accent)]'
-                      : 'opacity-70 hover:opacity-100'
+                      ? 'scale-105 border-[var(--accent)] bg-[var(--accent-soft)]'
+                      : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] hover:border-[var(--border-control)]'
                   }`}
-                  style={{ backgroundColor: c.cssVar }}
-                />
+                >
+                  <ProjectMark colorKey={c.key} size="md" />
+                </button>
               ))}
             </div>
             <input
@@ -316,10 +315,7 @@ export function ProjectView() {
         <div className="workbench-card p-6 space-y-6">
           <div className="flex items-start justify-between gap-4 border-b border-[var(--border-hairline)] pb-4">
             <div className="flex items-start gap-3">
-              <span
-                className="mt-1.5 h-3.5 w-3.5 rounded-full shrink-0"
-                style={{ backgroundColor: activeProjColorVar }}
-              />
+              <ProjectMark colorKey={activeProjColorKey} size="lg" className="mt-1.5" />
               <div>
                 <div className="text-xs text-[var(--text-muted)]">
                   项目一页纸 · 自动聚合实时状态
@@ -647,7 +643,7 @@ export function ProjectView() {
                   item={it}
                   selected={selectedItemId === it.id}
                   isFocus={todayFocusIds.includes(it.id)}
-                  projectColorVar={activeProjColorVar}
+                  projectColorKey={activeProjColorKey}
                   downstreamCount={countDownstreamDependents(it.id, data.workItems)}
                   onSelect={() => selectItem(it.id)}
                   onOpenDetail={() => selectItem(it.id)}

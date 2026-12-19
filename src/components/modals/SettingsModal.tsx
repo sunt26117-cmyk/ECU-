@@ -34,6 +34,7 @@ import {
   syncBackupToBoundDirectory,
 } from '../../storage/backup';
 import { useWorkspace } from '../../store/useWorkspaceStore';
+import { Dialog } from '../common/Dialog';
 
 export function SettingsModal() {
   const {
@@ -235,108 +236,54 @@ export function SettingsModal() {
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-      onClick={() => setSettingsModalOpen(false)}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="设置与离线数据管理"
-        className="flex max-h-[88vh] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[var(--shadow-modal)]"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="border-b border-[var(--border-hairline)] px-5 pt-4 pb-3 space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-semibold text-[var(--text-primary)]">
-              设置与离线数据管理
-            </h2>
+    <Dialog
+      open={settingsModalOpen}
+      onClose={() => setSettingsModalOpen(false)}
+      title="设置与离线数据管理"
+      size="lg"
+      closeLabel="关闭设置"
+      headerExtra={
+        <div
+          role="tablist"
+          aria-label="设置分类"
+          className="flex items-center gap-1 rounded-lg bg-[var(--bg-subtle)] p-1 overflow-x-auto"
+        >
+          {(
+            [
+              { id: 'offline', label: '外观与提醒' },
+              { id: 'vocab', label: '词表与阈值' },
+              {
+                id: 'backup',
+                label: backupOverdue ? '备份与离线版 · 建议备份' : '备份与离线版',
+              },
+              { id: 'cleanup', label: '维护与重置' },
+            ] as const
+          ).map((t) => (
             <button
+              key={t.id}
+              role="tab"
               type="button"
-              onClick={() => setSettingsModalOpen(false)}
-              aria-label="关闭设置"
-              className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              aria-selected={settingsTab === t.id}
+              onClick={() => setSettingsTab(t.id)}
+              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                settingsTab === t.id
+                  ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+              }`}
             >
-              <X className="h-4 w-4" />
+              {t.label}
             </button>
-          </div>
-
-          <div
-            role="tablist"
-            aria-label="设置分类"
-            className="flex items-center gap-1 rounded-lg bg-[var(--bg-subtle)] p-1 overflow-x-auto"
-          >
-            {(
-              [
-                { id: 'offline', label: '离线与外观' },
-                { id: 'vocab', label: '词表与阈值' },
-                {
-                  id: 'backup',
-                  label: backupOverdue ? '备份与导入导出 · 建议备份' : '备份与导入导出',
-                },
-                { id: 'cleanup', label: '维护与重置' },
-              ] as const
-            ).map((t) => (
-              <button
-                key={t.id}
-                role="tab"
-                type="button"
-                aria-selected={settingsTab === t.id}
-                onClick={() => setSettingsTab(t.id)}
-                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
-                  settingsTab === t.id
-                    ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
+          ))}
         </div>
-
+      }
+    >
         <div className="flex-1 overflow-y-auto p-5 space-y-5 text-xs">
-          {/* TAB 1: Offline HTML + Theme & Reminder Preferences */}
+          {/* TAB 1: Theme & Reminder Preferences */}
           {settingsTab === 'offline' && (
             <>
-              {/* Standalone Offline HTML Download */}
-              <section className="rounded-lg border border-[var(--accent)]/25 bg-[var(--bg-active)]/50 p-4 space-y-2.5">
-            <div>
-              <h3 className="text-[13px] font-semibold text-[var(--text-primary)]">
-                下载本软件离线单文件（V26 HTML）
-              </h3>
-              <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
-                下载单个 HTML 文件到本地电脑，无需安装、无需联网，直接用 Chrome / Edge 双击即可 100% 离线长期使用，并支持无损导入 V12–V25 旧备份。
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                disabled={downloadingOffline}
-                onClick={() => downloadOffline(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent-solid)] px-3.5 py-2 font-medium text-[var(--on-accent)] hover:brightness-[0.92] disabled:opacity-60 whitespace-nowrap"
-              >
-                <Download className="h-3.5 w-3.5" />
-                {downloadingOffline ? '正在生成下载…' : '下载离线单文件（含当前数据）'}
-              </button>
-              <button
-                type="button"
-                disabled={downloadingOffline}
-                onClick={() => downloadOffline(false)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] px-3.5 py-2 text-[var(--text-primary)] hover:bg-[var(--bg-hover)] disabled:opacity-60 whitespace-nowrap"
-              >
-                <Download className="h-3.5 w-3.5" />
-                下载纯净离线版
-              </button>
-            </div>
-            <p className="text-xs leading-relaxed text-[var(--text-muted)]">
-              提示：离线单文件通过 <span className="font-mono-num">file://</span> 打开时，浏览器本地存储绑定在当前文件路径上；移动或重命名 HTML 文件前请先导出 JSON 备份，以免看起来“数据消失”。
-            </p>
-          </section>
-
           {/* Theme & Reminder settings */}
-          <section className="space-y-3 border-t border-[var(--border-hairline)] pt-4">
-            <h3 className="text-[13px] font-semibold text-[var(--text-primary)]">
+          <section className="space-y-3">
+            <h3 className="t-section">
               外观与提醒偏好
             </h3>
 
@@ -612,11 +559,47 @@ export function SettingsModal() {
             </>
           )}
 
-          {/* TAB 3: Data Backup, ICS Calendar & CSV Interop */}
+          {/* TAB 3: Data Backup, Offline Single-File HTML, ICS Calendar & CSV Interop */}
           {settingsTab === 'backup' && (
-          <section className="space-y-3">
+          <div className="space-y-5">
+            {/* Standalone Offline HTML Download (moved from sidebar footer per spec 4.7) */}
+            <section className="rounded-lg border border-[var(--accent)]/25 bg-[var(--bg-active)]/50 p-4 space-y-2.5">
+              <div>
+                <h3 className="t-section">
+                  下载本软件离线单文件（V26 HTML）
+                </h3>
+                <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
+                  下载单个 HTML 文件到本地电脑，无需安装、无需联网，直接用 Chrome / Edge 双击即可 100% 离线长期使用，并支持无损导入 V12–V25 旧备份。
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={downloadingOffline}
+                  onClick={() => downloadOffline(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent-solid)] px-3.5 py-2 font-medium text-[var(--on-accent)] hover:brightness-[0.92] disabled:opacity-60 whitespace-nowrap"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  {downloadingOffline ? '正在生成下载…' : '下载离线单文件（含当前数据）'}
+                </button>
+                <button
+                  type="button"
+                  disabled={downloadingOffline}
+                  onClick={() => downloadOffline(false)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] px-3.5 py-2 text-[var(--text-primary)] hover:bg-[var(--bg-hover)] disabled:opacity-60 whitespace-nowrap"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  下载纯净离线版
+                </button>
+              </div>
+              <p className="text-xs leading-relaxed text-[var(--text-muted)]">
+                提示：离线单文件通过 <span className="font-mono-num">file://</span> 打开时，浏览器本地存储绑定在当前文件路径上；移动或重命名 HTML 文件前请先导出 JSON 备份，以免看起来“数据消失”。
+              </p>
+            </section>
+
+            <section className="space-y-3 border-t border-[var(--border-hairline)] pt-4">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-[13px] font-semibold text-[var(--text-primary)]">
+              <h3 className="t-section">
                 全量备份、日历快照与表格互通
               </h3>
               <span
@@ -792,7 +775,8 @@ export function SettingsModal() {
                 </div>
               </div>
             )}
-          </section>
+            </section>
+          </div>
           )}
 
           {/* TAB 4: Cleanup & Reset */}
@@ -884,7 +868,6 @@ export function SettingsModal() {
             </>
           )}
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }

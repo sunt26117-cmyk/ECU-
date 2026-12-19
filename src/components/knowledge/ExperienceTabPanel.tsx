@@ -415,7 +415,7 @@ export function ExperienceTabPanel({ searchQuery }: ExperienceTabPanelProps) {
                       title={exp.starred ? '取消经典案例置顶' : '标星置顶经典案例'}
                       className={`rounded p-1 transition-colors ${
                         exp.starred
-                          ? 'text-[var(--sem-amber)]'
+                          ? 'text-[var(--focus)]'
                           : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                       }`}
                     >

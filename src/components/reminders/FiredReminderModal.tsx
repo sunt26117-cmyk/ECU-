@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { BellRing, Clock, ExternalLink, MessageSquarePlus, Repeat, X } from 'lucide-react';
+import { BellRing, Clock, ExternalLink, MessageSquarePlus, Repeat } from 'lucide-react';
 import {
   computeSnoozeTime,
   formatReminderClock,
 } from '../../engines/reminderEngine';
 import { useWorkspace } from '../../store/useWorkspaceStore';
+import { Dialog } from '../common/Dialog';
 
 export function FiredReminderModal() {
   const {
@@ -85,61 +86,39 @@ export function FiredReminderModal() {
     showNotice(`已将 ${popupItems.length} 条提醒统一延后 15 分钟`);
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="到期定时提醒"
-        className={`w-full max-w-lg overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-modal)] ${
-          hasUrgent ? 'border-t-2 border-t-[var(--sem-red)]' : ''
-        }`}
-      >
-        <div
-          className={`flex items-start justify-between gap-3 px-5 py-4 border-b border-[var(--border-hairline)] ${
-            hasUrgent ? 'bg-[var(--sem-red-soft)]' : 'bg-[var(--bg-surface)]'
-          }`}
-        >
-          <div className="flex items-start gap-2.5">
-            <BellRing
-              className={`mt-0.5 h-5 w-5 shrink-0 ${
-                hasUrgent ? 'text-[var(--sem-red)]' : 'text-[var(--sem-amber)]'
-              }`}
-            />
-            <div>
-              <h2
-                className={`text-base font-semibold ${
-                  hasUrgent
-                    ? 'text-[var(--sem-red-text)]'
-                    : 'text-[var(--text-primary)]'
-                }`}
-              >
-                {missedWhileAwayCount > 0
-                  ? `离开期间有 ${popupItems.length} 条提醒到期（待处置）`
-                  : hasUrgent
-                  ? '强提醒到期（待处置）'
-                  : '定时提醒到期'}
-              </h2>
-              <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                处置提醒不会自动完成所属工作项；可点右上角「稍后处理」暂时收起。
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              setFollowUpOffer(null);
-              setReminderModalDismissed(true);
-            }}
-            aria-label="稍后处理并暂时收起提醒弹窗"
-            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] whitespace-nowrap"
-          >
-            <span>稍后处理</span>
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+  const titleText =
+    missedWhileAwayCount > 0
+      ? `离开期间有 ${popupItems.length} 条提醒到期（待处置）`
+      : hasUrgent
+      ? '强提醒到期（待处置）'
+      : '定时提醒到期';
 
-        <div className="p-5">
+  const handleDismiss = () => {
+    setFollowUpOffer(null);
+    setReminderModalDismissed(true);
+  };
+
+  return (
+    <Dialog
+      open={true}
+      onClose={handleDismiss}
+      title={titleText}
+      subtitle="处置提醒不会自动完成所属工作项；可点右上角「稍后处理」暂时收起。"
+      size="md"
+      dismissOnScrim={false}
+      panelClassName={hasUrgent ? 'border-t-2 border-t-[var(--sem-red)]' : ''}
+      headerClassName={hasUrgent ? 'bg-[var(--sem-red-soft)]' : 'bg-[var(--bg-surface)]'}
+      headerIcon={
+        <BellRing
+          className={`h-5 w-5 ${
+            hasUrgent ? 'text-[var(--sem-red)]' : 'text-[var(--sem-amber)]'
+          }`}
+        />
+      }
+      closeLabel="稍后处理并暂时收起提醒弹窗"
+      closeText="稍后处理"
+    >
+      <div className="overflow-y-auto p-5">
           {/* Inline follow-up chaining offer */}
           {followUpOffer && (
             <div className="mb-3 rounded-lg bg-[var(--sem-amber-soft)] p-3 text-xs text-[var(--text-primary)]">
@@ -335,7 +314,6 @@ export function FiredReminderModal() {
             </div>
           )}
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }

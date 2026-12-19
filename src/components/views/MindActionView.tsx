@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   Check,
@@ -13,6 +13,7 @@ import {
   TRAINING_GROUP_LABELS,
 } from '../../data/principlesSeed';
 import { useWorkspace } from '../../store/useWorkspaceStore';
+import { LibraryHeader } from '../layout/LibraryHeader';
 
 type MindMode = 'calm' | 'quick' | 'deep';
 type DeepTool = 'wizard7' | 'decision' | 'comm';
@@ -46,11 +47,19 @@ export function MindActionView() {
     upsertDecision,
     selectItem,
     setActiveTab,
+    mindModeRequest,
+    clearMindModeRequest,
     showNotice,
   } = useWorkspace();
 
-  const [mode, setMode] = useState<MindMode>('calm');
+  const [mode, setMode] = useState<MindMode>(() => mindModeRequest?.mode ?? 'calm');
   const [activeSectionId, setActiveSectionId] = useState<string>('reset_calm');
+
+  useEffect(() => {
+    if (!mindModeRequest) return;
+    setMode(mindModeRequest.mode);
+    clearMindModeRequest();
+  }, [mindModeRequest, clearMindModeRequest]);
 
   // Custom principle add
   const [newPrTitle, setNewPrTitle] = useState('');
@@ -211,20 +220,14 @@ export function MindActionView() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-[1040px] px-4 sm:px-8 py-6 pb-24 md:pb-14 space-y-7">
-      {/* Mode Header */}
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--border-hairline)] pb-4">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-[var(--text-primary)]">
-            思考与行动
-          </h1>
-          <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-            平时安静不打扰；头脑纷乱时 10 秒静心、30 秒理清，重大决策前 3 分钟深思。
-          </p>
-        </div>
+    <div className="mx-auto w-full max-w-[1040px] px-4 sm:px-7 py-5 pb-24 md:pb-14 space-y-5">
+      <LibraryHeader subtitle="平时安静不打扰；头脑纷乱时 10 秒静心、30 秒理清，重大决策前 3 分钟深思" />
 
+      {/* Mode Switcher */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div
           role="tablist"
+          aria-label="思考与行动模式"
           className="flex items-center gap-1 rounded-lg bg-[var(--bg-subtle)] p-1"
         >
           {(
@@ -250,7 +253,7 @@ export function MindActionView() {
             </button>
           ))}
         </div>
-      </header>
+      </div>
 
       {/* MODE 1: Calm Reading (10s pure reading, full verbatim principles) */}
       {mode === 'calm' && (
@@ -316,7 +319,7 @@ export function MindActionView() {
                                 aria-label={p.favorite ? '取消收藏准则' : '收藏此准则'}
                                 className={`mt-1.5 shrink-0 transition-opacity ${
                                   p.favorite
-                                    ? 'text-[var(--sem-amber)] opacity-100'
+                                    ? 'text-[var(--focus)] opacity-100'
                                     : 'text-[var(--text-muted)] opacity-0 group-hover:opacity-100'
                                 }`}
                               >
@@ -364,7 +367,7 @@ export function MindActionView() {
                               aria-label={p.favorite ? '取消收藏' : '收藏'}
                               className={`mt-1.5 shrink-0 transition-opacity ${
                                 p.favorite
-                                  ? 'text-[var(--sem-amber)] opacity-100'
+                                  ? 'text-[var(--focus)] opacity-100'
                                   : 'text-[var(--text-muted)] opacity-0 group-hover:opacity-100'
                               }`}
                             >
@@ -405,7 +408,7 @@ export function MindActionView() {
                         aria-label={p.favorite ? '取消收藏准则' : '收藏此准则'}
                         className={`transition-opacity ${
                           p.favorite
-                            ? 'text-[var(--sem-amber)] opacity-100'
+                            ? 'text-[var(--focus)] opacity-100'
                             : 'text-[var(--text-muted)] opacity-0 group-hover:opacity-100'
                         }`}
                       >
