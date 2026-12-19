@@ -13,6 +13,7 @@ import {
   TRAINING_GROUP_LABELS,
 } from '../../data/principlesSeed';
 import { useWorkspace } from '../../store/useWorkspaceStore';
+import { AutoResizeTextarea } from '../common/AutoResizeTextarea';
 import { LibraryHeader } from '../layout/LibraryHeader';
 
 type MindMode = 'calm' | 'quick' | 'deep';
@@ -24,7 +25,7 @@ const WIZARD_7_QUESTIONS = [
   { key: 'fact', label: '3/7 · 目前已经亲自验证的事实是什么？哪些只是推测？', placeholder: '区分已验证事实 vs 未验证猜测…' },
   { key: 'blocker', label: '4/7 · 当前阻碍推进的关键瓶颈是什么？', placeholder: '缺数据？缺样机？缺人决策？' },
   { key: 'control', label: '5/7 · 哪些是我现在自己就能动手推进的？', placeholder: '回到控制圈内…' },
-  { key: 'waiting', label: '6/7 · 需要谁协助？（留空表示无需他人）', placeholder: '如：李工（EMC）/ 张工（SW）' },
+  { key: 'waiting', label: '6/7 · 需要谁协助？（留空表示无需他人）', placeholder: '如：EMC 工程师 / 软件负责人' },
   { key: 'firstStep', label: '7/7 · 现在就可以立刻做的第一步行动是什么？', placeholder: '具体到 15 分钟内可启动的动作…' },
 ] as const;
 
@@ -220,7 +221,7 @@ export function MindActionView() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-[1040px] px-4 sm:px-7 py-5 pb-24 md:pb-14 space-y-5">
+    <div className="mx-auto w-full max-w-[1480px] px-4 sm:px-7 xl:px-10 py-5 pb-24 md:pb-14 space-y-5">
       <LibraryHeader subtitle="平时安静不打扰；头脑纷乱时 10 秒静心、30 秒理清，重大决策前 3 分钟深思" />
 
       {/* Mode Switcher */}
@@ -482,7 +483,7 @@ export function MindActionView() {
                       placeholder="准则标题（可选）"
                       className="w-full rounded-md border border-[var(--border-control)] bg-[var(--bg-canvas)] px-3 py-2"
                     />
-                    <textarea
+                    <AutoResizeTextarea
                       rows={2}
                       value={newPrContent}
                       onChange={(e) => setNewPrContent(e.target.value)}
@@ -524,7 +525,7 @@ export function MindActionView() {
             <span className="text-xs font-medium text-[var(--text-primary)]">
               1. 现在困扰你的是什么？
             </span>
-            <textarea
+            <AutoResizeTextarea
               rows={2}
               value={qBother}
               onChange={(e) => setQBother(e.target.value)}
@@ -537,7 +538,7 @@ export function MindActionView() {
             <span className="text-xs font-medium text-[var(--text-primary)]">
               2. 你希望得到什么结果？
             </span>
-            <textarea
+            <AutoResizeTextarea
               rows={2}
               value={qOutcome}
               onChange={(e) => setQOutcome(e.target.value)}
@@ -550,12 +551,12 @@ export function MindActionView() {
             <span className="text-xs font-medium text-[var(--accent)]">
               3. 现在能做的第一步是什么？
             </span>
-            <input
-              type="text"
+            <AutoResizeTextarea
+              rows={1}
               value={qFirstStep}
               onChange={(e) => setQFirstStep(e.target.value)}
-              placeholder="例如：把异常波形截出来发给张工对齐触发条件"
-              className="w-full rounded-lg border border-[var(--accent)]/40 bg-[var(--bg-canvas)] px-3 py-2.5 text-sm focus:border-[var(--accent)] focus:outline-none"
+              placeholder="例如：把异常波形截出来发给软件负责人对齐触发条件"
+              className="w-full rounded-lg border border-[var(--accent)]/40 bg-[var(--bg-canvas)] px-3 py-2.5 text-sm leading-relaxed focus:border-[var(--accent)] focus:outline-none"
             />
           </label>
 
@@ -627,7 +628,7 @@ export function MindActionView() {
                 <h3 className="text-base font-semibold text-[var(--text-primary)]">
                   {WIZARD_7_QUESTIONS[wizStep].label}
                 </h3>
-                <textarea
+                <AutoResizeTextarea
                   rows={4}
                   value={wizAnswers[WIZARD_7_QUESTIONS[wizStep].key] ?? ''}
                   onChange={(e) =>
@@ -721,7 +722,7 @@ export function MindActionView() {
                 <span className="font-semibold text-[var(--text-primary)]">
                   第一性原理核查（物理约束 / 最初设计目的 / 参数是否计算过）
                 </span>
-                <textarea
+                <AutoResizeTextarea
                   rows={2}
                   value={decFirstPrinciple}
                   onChange={(e) => setDecFirstPrinciple(e.target.value)}
@@ -761,7 +762,7 @@ export function MindActionView() {
                 <span className="font-semibold text-[var(--text-primary)]">
                   最终决定与下一步验证条件
                 </span>
-                <textarea
+                <AutoResizeTextarea
                   rows={2}
                   value={decConclusion}
                   onChange={(e) => setDecConclusion(e.target.value)}

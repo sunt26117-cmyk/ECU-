@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { resolveWorkCategories } from '../../engines/workspaceConfigEngine';
 import { useWorkspace } from '../../store/useWorkspaceStore';
+import { AutoResizeTextarea } from '../common/AutoResizeTextarea';
 import { PendingKnowledgeInbox } from './PendingKnowledgeInbox';
 
 interface ExperienceTabPanelProps {
@@ -258,7 +259,7 @@ export function ExperienceTabPanel({ searchQuery }: ExperienceTabPanelProps) {
               <span className="font-medium text-[var(--text-secondary)]">
                 1. 发生了什么事实
               </span>
-              <textarea
+              <AutoResizeTextarea
                 rows={2}
                 value={expFact}
                 onChange={(e) => setExpFact(e.target.value)}
@@ -270,7 +271,7 @@ export function ExperienceTabPanel({ searchQuery }: ExperienceTabPanelProps) {
               <span className="font-medium text-[var(--text-secondary)]">
                 2. 采取了什么行动
               </span>
-              <textarea
+              <AutoResizeTextarea
                 rows={2}
                 value={expAction}
                 onChange={(e) => setExpAction(e.target.value)}
@@ -282,7 +283,7 @@ export function ExperienceTabPanel({ searchQuery }: ExperienceTabPanelProps) {
               <span className="font-medium text-[var(--text-secondary)]">
                 3. 产生了什么后果
               </span>
-              <textarea
+              <AutoResizeTextarea
                 rows={2}
                 value={expResult}
                 onChange={(e) => setExpResult(e.target.value)}
@@ -294,7 +295,7 @@ export function ExperienceTabPanel({ searchQuery }: ExperienceTabPanelProps) {
               <span className="font-medium text-[var(--accent)]">
                 4. 总结了什么经验
               </span>
-              <textarea
+              <AutoResizeTextarea
                 rows={2}
                 value={expLesson}
                 onChange={(e) => setExpLesson(e.target.value)}

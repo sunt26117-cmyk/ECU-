@@ -344,7 +344,7 @@ export function TodayView() {
     : 0;
 
   return (
-    <div className="mx-auto w-full max-w-[940px] px-4 sm:px-7 py-5 pb-36 md:pb-10 space-y-5">
+    <div className="mx-auto w-full max-w-[1440px] px-4 sm:px-7 xl:px-10 py-5 pb-36 md:pb-10 space-y-5">
       {/* 1. Top Quick-Capture & Filter Bar */}
       <header className="space-y-3">
         <QuickCaptureBar

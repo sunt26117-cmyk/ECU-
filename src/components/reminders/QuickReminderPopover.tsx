@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Repeat, X } from 'lucide-react';
 import {
   computeRelativeDueReminderTime,
@@ -6,6 +7,7 @@ import {
 } from '../../engines/reminderEngine';
 import { useWorkspace } from '../../store/useWorkspaceStore';
 import type { ReminderLevel } from '../../types/schema';
+import { AutoResizeTextarea } from '../common/AutoResizeTextarea';
 
 interface QuickReminderPopoverProps {
   itemId: string;
@@ -27,6 +29,91 @@ export function QuickReminderPopover({
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
   });
   const [note, setNote] = useState('');
+
+  const anchorMarkerRef = useRef<HTMLSpanElement | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
+
+  const updatePosition = useCallback(() => {
+    let anchorEl = anchorMarkerRef.current?.parentElement ?? null;
+    const popEl = popoverRef.current;
+    if (!anchorEl || !popEl) return;
+
+    // If the immediate wrapper is hidden by a responsive class (e.g. desktop-only controls),
+    // walk up to the nearest visible ancestor so the single portaled popover stays anchored.
+    let rect = anchorEl.getBoundingClientRect();
+    while (rect.width === 0 && rect.height === 0 && anchorEl.parentElement) {
+      anchorEl = anchorEl.parentElement;
+      rect = anchorEl.getBoundingClientRect();
+    }
+
+    const popRect = popEl.getBoundingClientRect();
+    const pad = 12;
+    const gap = 6;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+
+    // Right-align to the trigger button; clamp inside viewport horizontally
+    let left = rect.right - popRect.width;
+    if (left < pad) left = pad;
+    if (left + popRect.width > vw - pad) {
+      left = Math.max(pad, vw - popRect.width - pad);
+    }
+
+    // Prefer opening below trigger; flip above when bottom overflows viewport
+    const spaceBelow = vh - rect.bottom - gap - pad;
+    const spaceAbove = rect.top - gap - pad;
+    let top: number;
+    if (popRect.height <= spaceBelow || spaceBelow >= spaceAbove) {
+      top = rect.bottom + gap;
+    } else {
+      top = rect.top - popRect.height - gap;
+    }
+    top = Math.max(pad, Math.min(top, vh - popRect.height - pad));
+
+    popEl.style.left = `${Math.round(left)}px`;
+    popEl.style.top = `${Math.round(top)}px`;
+    popEl.style.visibility = 'visible';
+  }, []);
+
+  useLayoutEffect(() => {
+    updatePosition();
+  }, [updatePosition, dueDate, note]);
+
+  useEffect(() => {
+    const onScrollOrResize = () => updatePosition();
+    window.addEventListener('resize', onScrollOrResize);
+    window.addEventListener('scroll', onScrollOrResize, true);
+    return () => {
+      window.removeEventListener('resize', onScrollOrResize);
+      window.removeEventListener('scroll', onScrollOrResize, true);
+    };
+  }, [updatePosition]);
+
+  // Close on outside click (ignoring clicks inside the popover or its trigger wrapper)
+  useEffect(() => {
+    const handleMouseDown = (e: MouseEvent) => {
+      const target = e.target as Node | null;
+      if (!target) return;
+      if (popoverRef.current?.contains(target)) return;
+      if (anchorMarkerRef.current?.parentElement?.contains(target)) return;
+      onClose();
+    };
+    document.addEventListener('mousedown', handleMouseDown);
+    return () => document.removeEventListener('mousedown', handleMouseDown);
+  }, [onClose]);
+
+  // Capture-phase Escape so closing the popover never closes an underlying drawer
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.isComposing) {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, [onClose]);
 
   const handlePreset = (
     preset: '15m' | '1h' | 'today_1730' | 'tomorrow_0930'
@@ -72,9 +159,13 @@ export function QuickReminderPopover({
     onClose();
   };
 
-  return (
+  const popoverNode = (
     <div
-      className="absolute right-0 top-8 z-30 w-76 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5 shadow-[var(--shadow-modal)]"
+      ref={popoverRef}
+      role="dialog"
+      aria-label="快捷设置提醒"
+      style={{ top: 0, left: 0, visibility: 'hidden' }}
+      className="fixed z-[var(--z-modal)] w-76 max-w-[calc(100vw-24px)] max-h-[calc(100vh-24px)] overflow-y-auto rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5 shadow-[var(--shadow-modal)]"
       onClick={(e) => e.stopPropagation()}
     >
       <div className="flex items-center justify-between mb-2.5">
@@ -189,8 +280,9 @@ export function QuickReminderPopover({
           aria-label="自定义提醒时间"
           className="workbench-input font-mono-num"
         />
-        <input
-          type="text"
+        <AutoResizeTextarea
+          rows={1}
+          maxHeight={120}
           value={note}
           onChange={(e) => setNote(e.target.value)}
           placeholder="备注（可选，如催测试排期）"
@@ -204,5 +296,14 @@ export function QuickReminderPopover({
         </button>
       </form>
     </div>
+  );
+
+  return (
+    <>
+      <span ref={anchorMarkerRef} aria-hidden="true" className="hidden" />
+      {typeof document !== 'undefined'
+        ? createPortal(popoverNode, document.body)
+        : popoverNode}
+    </>
   );
 }

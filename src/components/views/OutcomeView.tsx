@@ -9,6 +9,7 @@ import {
 } from '../../engines/reportGenerator';
 import { getProjectColorKey, getProjectColorVar } from '../../engines/workspaceConfigEngine';
 import { useWorkspace } from '../../store/useWorkspaceStore';
+import { AutoResizeTextarea } from '../common/AutoResizeTextarea';
 import { ProjectMark } from '../common/ProjectMark';
 import { PageHeader } from '../layout/PageHeader';
 
@@ -93,7 +94,7 @@ export function OutcomeView() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-[1040px] px-4 sm:px-7 py-5 pb-28 md:pb-10 space-y-5">
+    <div className="mx-auto w-full max-w-[1600px] px-4 sm:px-7 xl:px-10 py-5 pb-28 md:pb-10 space-y-5">
       <PageHeader
         title="工作成果与复盘"
         subtitle="日常录入一次，自动汇成周报、述职素材与个人工程复盘统计"
@@ -207,9 +208,10 @@ export function OutcomeView() {
             </button>
           </div>
 
-          <textarea
+          <AutoResizeTextarea
             readOnly
-            rows={18}
+            rows={12}
+            maxHeight={680}
             value={reportMarkdown}
             aria-label="生成的周报 Markdown"
             className="w-full rounded-lg border border-[var(--border-control)] bg-[var(--bg-canvas)] p-4 font-mono text-xs leading-relaxed text-[var(--text-primary)] focus:outline-none"

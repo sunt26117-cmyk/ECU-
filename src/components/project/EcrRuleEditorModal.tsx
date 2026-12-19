@@ -12,6 +12,7 @@ import type {
   EcrStageConfig,
   EcrTriggerConfig,
 } from '../../types/schema';
+import { AutoResizeTextarea } from '../common/AutoResizeTextarea';
 import { Dialog } from '../common/Dialog';
 
 interface EcrRuleEditorModalProps {
@@ -391,7 +392,7 @@ export function EcrRuleEditorModal({ open, onClose }: EcrRuleEditorModalProps) {
                     <span className="text-[var(--text-muted)]">
                       本阶段强制动作清单（每行 1 条）
                     </span>
-                    <textarea
+                    <AutoResizeTextarea
                       rows={4}
                       value={activeStage.mandatory.join('\n')}
                       onChange={(e) =>
@@ -496,7 +497,7 @@ export function EcrRuleEditorModal({ open, onClose }: EcrRuleEditorModalProps) {
                       placeholder="事件触发条件简述…"
                       className="workbench-input"
                     />
-                    <textarea
+                    <AutoResizeTextarea
                       rows={2}
                       value={tr.actions.join('\n')}
                       onChange={(e) =>

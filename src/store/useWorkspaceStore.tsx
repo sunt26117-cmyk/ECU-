@@ -12,6 +12,13 @@ import {
   createDemoSeedData,
   formatDateISO,
 } from '../data/demoSeed';
+import { sanitizeLegacyContactPlaceholders } from '../data/sceneGuidesSeed';
+import {
+  reconcileLegacyCompletedLinks,
+  syncWorkspaceOnEcrChecklistToggle,
+  syncWorkspaceOnVModelItemChange,
+  syncWorkspaceOnWorkItemUpdate,
+} from '../engines/syncEngine';
 import type { CsvImportPreview } from '../engines/csvCodec';
 import {
   buildNextRecurringWorkItem,
@@ -116,6 +123,13 @@ const LAST_LIBRARY_TAB_KEY = 'ecu_v26_last_library_tab';
 
 function isLibraryTab(tab: string | null | undefined): tab is LibraryTab {
   return tab === 'guide' || tab === 'knowledge' || tab === 'mind';
+}
+
+function normalizeLoadedWorkspace(ws: WorkspaceData): WorkspaceData {
+  const cleanedContacts = sanitizeLegacyContactPlaceholders(ws.contacts);
+  const withContacts =
+    cleanedContacts === ws.contacts ? ws : { ...ws, contacts: cleanedContacts };
+  return reconcileLegacyCompletedLinks(withContacts);
 }
 
 interface WorkspaceContextValue {
@@ -340,7 +354,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const [data, setData] = useState<WorkspaceData>(() => {
     const saved = persistenceRef.current.loadSaved();
-    if (saved) return saved;
+    if (saved) return normalizeLoadedWorkspace(saved);
     return createDemoSeedData();
   });
 
@@ -522,9 +536,10 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         const queued = pendingHydrationUpdatersRef.current.splice(0);
 
         if (idbData) {
+          const normalizedIdb = normalizeLoadedWorkspace(idbData);
           const curRev = dataRef.current.revision ?? 0;
-          const idbRev = idbData.revision ?? 0;
-          let base = idbRev >= curRev ? idbData : dataRef.current;
+          const idbRev = normalizedIdb.revision ?? 0;
+          let base = idbRev >= curRev ? normalizedIdb : dataRef.current;
 
           if (queued.length > 0 && !isReadOnlyRef.current) {
             for (const q of queued) {
@@ -560,8 +575,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           // Reload latest revision from IDB when becoming writer
           persistenceRef.current.hydrateFromIdb().then((latest) => {
             if (latest && (latest.revision ?? 0) > (dataRef.current.revision ?? 0)) {
-              dataRef.current = latest;
-              setData(latest);
+              const normalized = normalizeLoadedWorkspace(latest);
+              dataRef.current = normalized;
+              setData(normalized);
             }
           });
         }
@@ -570,8 +586,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         if (isReadOnlyRef.current && remoteRevision > (dataRef.current.revision ?? 0)) {
           persistenceRef.current.hydrateFromIdb().then((latest) => {
             if (latest && (latest.revision ?? 0) > (dataRef.current.revision ?? 0)) {
-              dataRef.current = latest;
-              setData(latest);
+              const normalized = normalizeLoadedWorkspace(latest);
+              dataRef.current = normalized;
+              setData(normalized);
             }
           });
         }
@@ -588,8 +605,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     tabLockRef.current?.requestTakeover();
     const latest = await persistenceRef.current.hydrateFromIdb();
     if (latest && (latest.revision ?? 0) >= (dataRef.current.revision ?? 0)) {
-      dataRef.current = latest;
-      setData(latest);
+      const normalized = normalizeLoadedWorkspace(latest);
+      dataRef.current = normalized;
+      setData(normalized);
     }
     setIsReadOnlyTab(false);
     setReadOnlyReason(null);
@@ -608,27 +626,31 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   // Detect legacy V12-V25 localStorage on first mount if no V26 state was stored yet
   useEffect(() => {
-    if (typeof localStorage === 'undefined') return;
-    const hasV26 =
-      Boolean(localStorage.getItem(V26_STORAGE_KEY)) ||
-      Boolean(localStorage.getItem('ecu_workbench_v26_meta'));
-    if (!hasV26) {
-      const legacySnapshot = detectLegacyLocalStorage(localStorage);
-      if (legacySnapshot) {
-        getAllFileRecords()
-          .then((files) => {
-            const report = buildMigrationPreview(
-              legacySnapshot,
-              'localStorage',
-              files.length
-            );
-            setMigrationPreview(report);
-          })
-          .catch(() => {
-            const report = buildMigrationPreview(legacySnapshot, 'localStorage', 0);
-            setMigrationPreview(report);
-          });
+    try {
+      if (typeof localStorage === 'undefined') return;
+      const hasV26 =
+        Boolean(localStorage.getItem(V26_STORAGE_KEY)) ||
+        Boolean(localStorage.getItem('ecu_workbench_v26_meta'));
+      if (!hasV26) {
+        const legacySnapshot = detectLegacyLocalStorage(localStorage);
+        if (legacySnapshot) {
+          getAllFileRecords()
+            .then((files) => {
+              const report = buildMigrationPreview(
+                legacySnapshot,
+                'localStorage',
+                files.length
+              );
+              setMigrationPreview(report);
+            })
+            .catch(() => {
+              const report = buildMigrationPreview(legacySnapshot, 'localStorage', 0);
+              setMigrationPreview(report);
+            });
+        }
       }
+    } catch {
+      // Restricted file:// or opaque origin blocks localStorage access
     }
   }, []);
 
@@ -860,6 +882,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         ecrStage: partial.ecrStage,
         triggers: partial.triggers,
         ecrChecked: partial.ecrChecked,
+        sourceLink: partial.sourceLink,
         dueDate: partial.dueDate,
         doneDate: partial.doneDate,
         waitingOn: partial.waitingOn,
@@ -946,22 +969,57 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         enrichedPatch.doneDate = undefined;
       }
 
+      const nextItemCandidate: WorkItem = {
+        ...target,
+        ...enrichedPatch,
+        updatedAt: nowIso,
+      };
+      const syncPreview = syncWorkspaceOnWorkItemUpdate(
+        dataRef.current,
+        target,
+        nextItemCandidate,
+        todayStr,
+        nowIso
+      );
+
       commitData((prev) => {
+        const currentTarget = prev.workItems.find((it) => it.id === id);
+        if (!currentTarget) return prev;
+        const nextItem: WorkItem = {
+          ...currentTarget,
+          ...enrichedPatch,
+          updatedAt: nowIso,
+        };
+        const synced = syncWorkspaceOnWorkItemUpdate(
+          prev,
+          currentTarget,
+          nextItem,
+          todayStr,
+          nowIso
+        );
         const nextPending =
           !wasDone && willBeDone
             ? Array.from(new Set([id, ...(prev.pendingKnowledgeIds ?? [])]))
+            : wasDone && patch.status && !willBeDone
+            ? (prev.pendingKnowledgeIds ?? []).filter((pid) => pid !== id)
             : prev.pendingKnowledgeIds;
         return {
-          ...prev,
+          ...synced.nextData,
           pendingKnowledgeIds: nextPending,
-          workItems: prev.workItems.map((it) =>
-            it.id === id ? { ...it, ...enrichedPatch, updatedAt: nowIso } : it
-          ),
         };
       });
 
       if (!wasDone && willBeDone) {
-        setCompletionPrompt({ item: { ...target, ...enrichedPatch, updatedAt: nowIso } });
+        setCompletionPrompt({ item: nextItemCandidate });
+        if (syncPreview.syncedSummary.length > 0 || syncPreview.unblockedTitles.length > 0) {
+          const extras = [
+            ...syncPreview.syncedSummary,
+            ...(syncPreview.unblockedTitles.length > 0
+              ? [`已自动解除阻塞：${syncPreview.unblockedTitles.join('、')}`]
+              : []),
+          ];
+          showNotice(`已完成「${target.title}」（${extras.join('；')}）`);
+        }
       }
       return true;
     },
@@ -1132,15 +1190,41 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         updatedAt: nowIso,
       };
 
+      const syncPreview = syncWorkspaceOnWorkItemUpdate(
+        dataRef.current,
+        target,
+        updatedItem,
+        todayStr,
+        nowIso
+      );
+
       commitData(
         (prev) => {
-          const mapped = prev.workItems.map((it) => (it.id === id ? updatedItem : it));
-          const nextItems = spawnedItem ? [spawnedItem, ...mapped] : mapped;
+          const currentTarget = prev.workItems.find((it) => it.id === id);
+          if (!currentTarget) return prev;
+          const nextItem: WorkItem = {
+            ...currentTarget,
+            status: nextStatus,
+            prevStatus: isDone ? undefined : currentTarget.status,
+            doneDate: isDone ? undefined : todayStr,
+            generatedNextId: spawnedItem ? spawnedItem.id : currentTarget.generatedNextId,
+            updatedAt: nowIso,
+          };
+          const synced = syncWorkspaceOnWorkItemUpdate(
+            prev,
+            currentTarget,
+            nextItem,
+            todayStr,
+            nowIso
+          );
+          const nextItems = spawnedItem
+            ? [spawnedItem, ...synced.nextData.workItems]
+            : synced.nextData.workItems;
           const nextPending = !isDone
             ? Array.from(new Set([id, ...(prev.pendingKnowledgeIds ?? [])]))
             : (prev.pendingKnowledgeIds ?? []).filter((pid) => pid !== id);
           return {
-            ...prev,
+            ...synced.nextData,
             workItems: nextItems,
             pendingKnowledgeIds: nextPending,
           };
@@ -1151,45 +1235,59 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       if (!isDone) {
         setCompletionPrompt({ item: updatedItem });
         const spawnedId = spawnedItem?.id;
-        showNotice(
-          spawnedItem
-            ? `已完成「${target.title}」，已生成下期（${spawnedItem.dueDate}）`
-            : `已完成「${target.title}」`,
-          'info',
-          {
-            durationMs: 6000,
-            action: {
-              label: '撤销',
-              onClick: () => {
-                commitData(
-                  (prev) => ({
-                    ...prev,
-                    workItems: prev.workItems
-                      .filter((it) => !spawnedId || it.id !== spawnedId)
-                      .map((it) =>
-                        it.id === id
-                          ? {
-                              ...it,
-                              status: prevStatus,
-                              prevStatus: target.prevStatus,
-                              doneDate: prevDoneDate,
-                              generatedNextId: target.generatedNextId,
-                              updatedAt: new Date().toISOString(),
-                            }
-                          : it
-                      ),
-                    pendingKnowledgeIds: (prev.pendingKnowledgeIds ?? []).filter(
-                      (pid) => pid !== id
-                    ),
-                  }),
-                  true
+        const extras: string[] = [];
+        if (spawnedItem) extras.push(`已生成下期（${spawnedItem.dueDate}）`);
+        if (syncPreview.syncedSummary.length > 0) extras.push(...syncPreview.syncedSummary);
+        if (syncPreview.unblockedTitles.length > 0) {
+          extras.push(`已自动解除阻塞：${syncPreview.unblockedTitles.join('、')}`);
+        }
+        const msg =
+          extras.length > 0
+            ? `已完成「${target.title}」（${extras.join('；')}）`
+            : `已完成「${target.title}」`;
+        showNotice(msg, 'info', {
+          durationMs: 6000,
+          action: {
+            label: '撤销',
+            onClick: () => {
+              const undoIso = new Date().toISOString();
+              const undoToday = formatDateISO(new Date());
+              commitData((prev) => {
+                const currentCompleted = prev.workItems.find((it) => it.id === id);
+                if (!currentCompleted) return prev;
+                const restoredItem: WorkItem = {
+                  ...currentCompleted,
+                  status: prevStatus,
+                  prevStatus: target.prevStatus,
+                  doneDate: prevDoneDate,
+                  generatedNextId: target.generatedNextId,
+                  updatedAt: undoIso,
+                };
+                const filteredPrev: WorkspaceData = {
+                  ...prev,
+                  workItems: prev.workItems.filter(
+                    (it) => !spawnedId || it.id !== spawnedId
+                  ),
+                };
+                const syncedUndo = syncWorkspaceOnWorkItemUpdate(
+                  filteredPrev,
+                  currentCompleted,
+                  restoredItem,
+                  undoToday,
+                  undoIso
                 );
-                setCompletionPrompt((cp) => (cp?.item.id === id ? null : cp));
-                showNotice(`已撤销完成「${target.title}」`);
-              },
+                return {
+                  ...syncedUndo.nextData,
+                  pendingKnowledgeIds: (prev.pendingKnowledgeIds ?? []).filter(
+                    (pid) => pid !== id
+                  ),
+                };
+              }, true);
+              setCompletionPrompt((cp) => (cp?.item.id === id ? null : cp));
+              showNotice(`已撤销完成「${target.title}」`);
             },
-          }
-        );
+          },
+        });
       }
       return true;
     },
@@ -1581,24 +1679,40 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const toggleVModelItem = useCallback(
     (projectName: string, stageId: string, itemId: string) => {
+      const nowIso = new Date().toISOString();
+      const todayStr = formatDateISO(new Date());
       commitData((prev) => {
         const stages = resolveVModelStages(prev.customConfig);
         const projMap = prev.vmProjects[projectName] ?? createDefaultVModelMap({}, stages);
         const list = projMap[stageId] ?? [];
-        return {
+        let nextState: VModelCheckItem['state'] | undefined;
+        const nextList = list.map((x) => {
+          if (x.id !== itemId) return x;
+          const nextDone = !x.done;
+          nextState = nextDone ? 'done' : 'todo';
+          return { ...x, done: nextDone, state: nextState };
+        });
+        const nextWs: WorkspaceData = {
           ...prev,
           vmProjects: {
             ...prev.vmProjects,
             [projectName]: {
               ...projMap,
-              [stageId]: list.map((x) => {
-                if (x.id !== itemId) return x;
-                const nextDone = !x.done;
-                return { ...x, done: nextDone, state: nextDone ? 'done' : 'todo' };
-              }),
+              [stageId]: nextList,
             },
           },
         };
+        return nextState
+          ? syncWorkspaceOnVModelItemChange(
+              nextWs,
+              projectName,
+              stageId,
+              itemId,
+              nextState,
+              todayStr,
+              nowIso
+            )
+          : nextWs;
       }, true);
     },
     [commitData]
@@ -1606,24 +1720,39 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const cycleVModelItemState = useCallback(
     (projectName: string, stageId: string, itemId: string) => {
+      const nowIso = new Date().toISOString();
+      const todayStr = formatDateISO(new Date());
       commitData((prev) => {
         const stages = resolveVModelStages(prev.customConfig);
         const projMap = prev.vmProjects[projectName] ?? createDefaultVModelMap({}, stages);
         const list = projMap[stageId] ?? [];
-        return {
+        let nextState: VModelCheckItem['state'] | undefined;
+        const nextList = list.map((x) => {
+          if (x.id !== itemId) return x;
+          nextState = cycleVModelState(getVModelItemState(x));
+          return { ...x, state: nextState, done: nextState === 'done' };
+        });
+        const nextWs: WorkspaceData = {
           ...prev,
           vmProjects: {
             ...prev.vmProjects,
             [projectName]: {
               ...projMap,
-              [stageId]: list.map((x) => {
-                if (x.id !== itemId) return x;
-                const nextState = cycleVModelState(getVModelItemState(x));
-                return { ...x, state: nextState, done: nextState === 'done' };
-              }),
+              [stageId]: nextList,
             },
           },
         };
+        return nextState
+          ? syncWorkspaceOnVModelItemChange(
+              nextWs,
+              projectName,
+              stageId,
+              itemId,
+              nextState,
+              todayStr,
+              nowIso
+            )
+          : nextWs;
       }, true);
     },
     [commitData]
@@ -1636,29 +1765,46 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       itemId: string,
       patch: Partial<VModelCheckItem>
     ) => {
+      const nowIso = new Date().toISOString();
+      const todayStr = formatDateISO(new Date());
       commitData((prev) => {
         const stages = resolveVModelStages(prev.customConfig);
         const projMap = prev.vmProjects[projectName] ?? createDefaultVModelMap({}, stages);
         const list = projMap[stageId] ?? [];
-        return {
+        let nextState: VModelCheckItem['state'] | undefined;
+        const nextList = list.map((x) => {
+          if (x.id !== itemId) return x;
+          const merged = { ...x, ...patch };
+          if (patch.state) {
+            merged.done = patch.state === 'done';
+            nextState = patch.state;
+          } else if (typeof patch.done === 'boolean') {
+            merged.state = patch.done ? 'done' : 'todo';
+            nextState = merged.state;
+          }
+          return merged;
+        });
+        const nextWs: WorkspaceData = {
           ...prev,
           vmProjects: {
             ...prev.vmProjects,
             [projectName]: {
               ...projMap,
-              [stageId]: list.map((x) => {
-                if (x.id !== itemId) return x;
-                const merged = { ...x, ...patch };
-                if (patch.state) {
-                  merged.done = patch.state === 'done';
-                } else if (typeof patch.done === 'boolean') {
-                  merged.state = patch.done ? 'done' : 'todo';
-                }
-                return merged;
-              }),
+              [stageId]: nextList,
             },
           },
         };
+        return nextState
+          ? syncWorkspaceOnVModelItemChange(
+              nextWs,
+              projectName,
+              stageId,
+              itemId,
+              nextState,
+              todayStr,
+              nowIso
+            )
+          : nextWs;
       }, true);
     },
     [commitData]
@@ -1885,13 +2031,12 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const toggleEcrChecklist = useCallback(
     (key: string) => {
-      commitData((prev) => ({
-        ...prev,
-        ecrChecklistDone: {
-          ...prev.ecrChecklistDone,
-          [key]: !prev.ecrChecklistDone[key],
-        },
-      }));
+      const nowIso = new Date().toISOString();
+      const todayStr = formatDateISO(new Date());
+      commitData(
+        (prev) => syncWorkspaceOnEcrChecklistToggle(prev, key, todayStr, nowIso),
+        true
+      );
     },
     [commitData]
   );
@@ -2371,10 +2516,11 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         const restoredFiles = await restoreAttachmentsFromBackup(v26);
         const { attachmentsData: _discard, ...cleanData } = v26;
         void _discard;
-        commitData(() => cleanData, true);
+        const normalizedBackup = normalizeLoadedWorkspace(cleanData);
+        commitData(() => normalizedBackup, true);
         setSettingsModalOpen(false);
         showNotice(
-          `已恢复 V26 备份（${cleanData.workItems.length} 条事项${
+          `已恢复 V26 备份（${normalizedBackup.workItems.length} 条事项${
             restoredFiles > 0 ? `，${restoredFiles} 个附件` : ''
           }）`
         );

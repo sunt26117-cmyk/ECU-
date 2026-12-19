@@ -91,9 +91,9 @@ export function createPersistenceController(
   };
 
   const writeBoundedJournalSync = (data: WorkspaceData): boolean => {
-    if (typeof localStorage === 'undefined') return true;
-    writeMeta(data);
     try {
+      if (typeof localStorage === 'undefined') return true;
+      writeMeta(data);
       const serialized = JSON.stringify(data);
       if (serialized.length <= MAX_LOCAL_JOURNAL_CHARS) {
         localStorage.setItem(V26_PENDING_JOURNAL_KEY, serialized);
@@ -115,6 +115,11 @@ export function createPersistenceController(
       lastError = null;
       return true;
     } catch (err) {
+      const isSecurity = err instanceof DOMException && err.name === 'SecurityError';
+      if (isSecurity) {
+        // Restricted file:// or opaque origin blocks localStorage; silently defer to IDB / in-memory state
+        return true;
+      }
       const isQuota =
         err instanceof DOMException &&
         (err.name === 'QuotaExceededError' || err.code === 22 || err.code === 1014);
@@ -154,9 +159,11 @@ export function createPersistenceController(
           return;
         }
         // Only clear pending journal if no newer write superseded this one
-        if (seq === idbWriteSeq && typeof localStorage !== 'undefined') {
+        if (seq === idbWriteSeq) {
           try {
-            localStorage.removeItem(V26_PENDING_JOURNAL_KEY);
+            if (typeof localStorage !== 'undefined') {
+              localStorage.removeItem(V26_PENDING_JOURNAL_KEY);
+            }
           } catch {
             // ignore
           }
@@ -197,18 +204,22 @@ export function createPersistenceController(
 
   const readSyncCandidate = (): WorkspaceData | null => {
     const candidates: WorkspaceData[] = [];
-    if (typeof localStorage !== 'undefined') {
-      for (const key of [V26_PENDING_JOURNAL_KEY, V26_STORAGE_KEY]) {
-        try {
-          const raw = localStorage.getItem(key);
-          if (raw) {
-            const parsed = JSON.parse(raw);
-            if (isValidV26(parsed)) candidates.push(parsed);
+    try {
+      if (typeof localStorage !== 'undefined') {
+        for (const key of [V26_PENDING_JOURNAL_KEY, V26_STORAGE_KEY]) {
+          try {
+            const raw = localStorage.getItem(key);
+            if (raw) {
+              const parsed = JSON.parse(raw);
+              if (isValidV26(parsed)) candidates.push(parsed);
+            }
+          } catch {
+            // ignore corrupted candidate
           }
-        } catch {
-          // ignore corrupted candidate
         }
       }
+    } catch {
+      // Restricted file:// or opaque origin blocks localStorage access
     }
     if (typeof window !== 'undefined') {
       const preload = (window as unknown as { __ECU_V26_PRELOAD__?: unknown })

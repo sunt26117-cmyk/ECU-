@@ -274,14 +274,27 @@ export const SCENE_GUIDES_SEED: SceneGuide[] = [
   },
 ];
 
+export const LEGACY_DEMO_CONTACT_NAMES = new Set<string>([
+  '李工（EMC）',
+  '陈工',
+  '周工（测试）',
+  '赵工',
+  '王工（PCB）',
+  '林工',
+  '孙工（采购）',
+  '张工（SW）',
+  '刘工',
+  '吴工（QA）',
+  '郑经理（PM）',
+]);
+
 export const COLLAB_CONTACTS_SEED: CollabContact[] = [
   {
     id: 'cc_01',
     scene: 'EMC 摸底与正式测试预约',
     department: 'EMC 实验室',
     ecrRole: 'EMC工程师',
-    primaryPerson: '李工（EMC）',
-    backupPerson: '陈工',
+    primaryPerson: '',
     leadTimeDays: 5,
     requiredMaterials: ['EMC 测试申请单', '线束与负载箱清单', '监测软件与判定标准', '样机版本说明'],
     tips: '正式 BCI/RE 机时紧张，务必提前 5 个工作日锁定槽位，进场前一天确认监测软件可用。',
@@ -291,8 +304,7 @@ export const COLLAB_CONTACTS_SEED: CollabContact[] = [
     scene: 'DV / 可靠性与电性能测试',
     department: '测试验证部',
     ecrRole: '测试/验证工程师',
-    primaryPerson: '周工（测试）',
-    backupPerson: '赵工',
+    primaryPerson: '',
     leadTimeDays: 5,
     requiredMaterials: ['DVP 测试计划', '已标号样机（含备板）', '改件履历表', '上位机与 DBC 文件'],
     tips: '送样前必须确认软件已冻结且所有样机改件完全一致。',
@@ -302,8 +314,7 @@ export const COLLAB_CONTACTS_SEED: CollabContact[] = [
     scene: 'PCB Layout 与 Gerber 评审',
     department: 'Layout 组',
     ecrRole: 'PCB Layout工程师',
-    primaryPerson: '王工（PCB）',
-    backupPerson: '林工',
+    primaryPerson: '',
     leadTimeDays: 3,
     requiredMaterials: ['冻结网表与原理图', '结构 3D 限高图', '关键信号/大电流约束说明'],
     tips: '给网表时同步把功率回路、敏感采样线和 EMC 禁布区写在一页约束文档里。',
@@ -313,7 +324,7 @@ export const COLLAB_CONTACTS_SEED: CollabContact[] = [
     scene: '替代料询价、样品与备料切换',
     department: '采购 / SCM',
     ecrRole: '采购 / SCM',
-    primaryPerson: '孙工（采购）',
+    primaryPerson: '',
     leadTimeDays: 7,
     requiredMaterials: ['物料规格书与 MPN', '需求数量与期望到货日', '是否车规 AEC-Q 要求'],
     tips: '长周期芯片和接插件需在架构/原理图期提前锁样，避免 SMT 等料停工。',
@@ -323,8 +334,7 @@ export const COLLAB_CONTACTS_SEED: CollabContact[] = [
     scene: '底层驱动联调与接口变更',
     department: '嵌入式软件组',
     ecrRole: '软件工程师 SW',
-    primaryPerson: '张工（SW）',
-    backupPerson: '刘工',
+    primaryPerson: '',
     leadTimeDays: 2,
     requiredMaterials: ['更新版 ICD / Pin 脚分配表', '采样系数与阈值表', 'SBC/休眠唤醒时序说明'],
     tips: '任何 IO 电平、上拉下拉或滤波时间常数改动，都要第一时间书面同步软件。',
@@ -334,7 +344,7 @@ export const COLLAB_CONTACTS_SEED: CollabContact[] = [
     scene: 'ECR 审批、8D 报告与 PPAP 放行',
     department: '质量部 QA / DRE',
     ecrRole: '质量 QA / DRE',
-    primaryPerson: '吴工（QA）',
+    primaryPerson: '',
     leadTimeDays: 3,
     requiredMaterials: ['ECR 变更影响清单', '验证报告与波形证据', 'DFMEA 更新页'],
     tips: '涉及 B 样/DV 后期变更时，提前拉 QA 一起判断是否需要客户书面偏差认可。',
@@ -344,9 +354,33 @@ export const COLLAB_CONTACTS_SEED: CollabContact[] = [
     scene: '项目节点协调与资源升级',
     department: '项目管理部',
     ecrRole: '项目经理 PM',
-    primaryPerson: '郑经理（PM）',
+    primaryPerson: '',
     leadTimeDays: 1,
     requiredMaterials: ['阻塞项清单与影响天数', '备选方案与所需支持'],
     tips: '暴露风险时同时给出“事实 + 影响 + 1~2 个可选方案”，沟通效率最高。',
   },
 ];
+
+/**
+ * Strip legacy built-in fake surname placeholders (e.g. 李工/王工/张工/孙工/吴工/郑经理)
+ * from seeded contacts while preserving any real colleague names entered by the user.
+ */
+export function sanitizeLegacyContactPlaceholders(
+  contacts: CollabContact[]
+): CollabContact[] {
+  let changed = false;
+  const next = contacts.map((c) => {
+    const clearPrimary = LEGACY_DEMO_CONTACT_NAMES.has(c.primaryPerson.trim());
+    const clearBackup =
+      typeof c.backupPerson === 'string' &&
+      LEGACY_DEMO_CONTACT_NAMES.has(c.backupPerson.trim());
+    if (!clearPrimary && !clearBackup) return c;
+    changed = true;
+    return {
+      ...c,
+      primaryPerson: clearPrimary ? '' : c.primaryPerson,
+      backupPerson: clearBackup ? undefined : c.backupPerson,
+    };
+  });
+  return changed ? next : contacts;
+}

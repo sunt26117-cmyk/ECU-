@@ -9,6 +9,7 @@ import {
 } from '../../engines/workspaceConfigEngine';
 import { useWorkspace } from '../../store/useWorkspaceStore';
 import type { ProjectColorKey, ProjectProfile } from '../../types/schema';
+import { AutoResizeTextarea } from '../common/AutoResizeTextarea';
 import { Dialog } from '../common/Dialog';
 import { ProjectMark } from '../common/ProjectMark';
 
@@ -189,7 +190,7 @@ export function ProjectManagerModal({
 
           <label className="block space-y-1 text-xs">
             <span className="font-medium text-[var(--text-secondary)]">当前阶段核心目标</span>
-            <textarea
+            <AutoResizeTextarea
               rows={2}
               value={goal}
               onChange={(e) => setGoal(e.target.value)}

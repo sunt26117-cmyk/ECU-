@@ -7,6 +7,7 @@ import {
 } from '../../storage/idbFiles';
 import { useWorkspace } from '../../store/useWorkspaceStore';
 import type { WorkItem } from '../../types/schema';
+import { AutoResizeTextarea } from '../common/AutoResizeTextarea';
 
 interface DrawerAttachmentsTabProps {
   item: WorkItem;
@@ -218,18 +219,25 @@ export function DrawerLogsSection({ item }: DrawerLogsSectionProps) {
   return (
     <section className="space-y-2 pt-2 border-t border-[var(--border-hairline)]">
       <h4 className="text-xs font-semibold text-[var(--text-primary)]">进展日志</h4>
-      <form onSubmit={handleAppendLog} className="flex gap-1.5">
-        <input
-          type="text"
+      <form onSubmit={handleAppendLog} className="flex items-end gap-1.5">
+        <AutoResizeTextarea
+          rows={1}
+          maxHeight={160}
           value={newLogText}
           onChange={(e) => setNewLogText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              handleAppendLog(e);
+            }
+          }}
           placeholder="追加一条进展记录，回车保存…"
           className="workbench-input flex-1"
         />
         <button
           type="submit"
           aria-label="追加进展"
-          className="rounded-md bg-[var(--bg-subtle)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+          className="h-8 shrink-0 rounded-md bg-[var(--bg-subtle)] px-2.5 text-xs text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
         >
           <Send className="h-3.5 w-3.5" />
         </button>

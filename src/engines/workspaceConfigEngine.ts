@@ -298,9 +298,25 @@ export function renameProjectCascadePure(
     nextData: {
       ...data,
       projects: nextProjects,
-      workItems: data.workItems.map((w) =>
-        w.project === oldName ? { ...w, project: nextName } : w
-      ),
+      workItems: data.workItems.map((w) => {
+        if (w.project !== oldName) return w;
+        let nextSourceLink = w.sourceLink;
+        if (nextSourceLink?.type === 'ecr_sandbox' && nextSourceLink.project === oldName) {
+          nextSourceLink = {
+            ...nextSourceLink,
+            project: nextName,
+            checklistKey: nextSourceLink.checklistKey.startsWith(`${oldName}_`)
+              ? `${nextName}_${nextSourceLink.checklistKey.slice(oldName.length + 1)}`
+              : nextSourceLink.checklistKey,
+          };
+        } else if (nextSourceLink?.type === 'vmodel' && nextSourceLink.project === oldName) {
+          nextSourceLink = {
+            ...nextSourceLink,
+            project: nextName,
+          };
+        }
+        return { ...w, project: nextName, sourceLink: nextSourceLink };
+      }),
       decisions: data.decisions.map((d) =>
         d.project === oldName ? { ...d, project: nextName } : d
       ),

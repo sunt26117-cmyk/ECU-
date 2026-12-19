@@ -6,6 +6,7 @@ import {
 } from '../../engines/workspaceConfigEngine';
 import { useWorkspace } from '../../store/useWorkspaceStore';
 import type { EngineeringDecision, QuickNote } from '../../types/schema';
+import { AutoResizeTextarea } from '../common/AutoResizeTextarea';
 import { ProjectMark } from '../common/ProjectMark';
 import { ExperienceTabPanel } from '../knowledge/ExperienceTabPanel';
 import { LibraryHeader } from '../layout/LibraryHeader';
@@ -190,7 +191,7 @@ export function KnowledgeView() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-[1040px] px-4 sm:px-7 py-5 pb-24 md:pb-14 space-y-5">
+    <div className="mx-auto w-full max-w-[1600px] px-4 sm:px-7 xl:px-10 py-5 pb-24 md:pb-14 space-y-5">
       <LibraryHeader subtitle="重要决策留依据，四步法沉淀带适用电路与副作用的工程经验" />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -296,21 +297,21 @@ export function KnowledgeView() {
                   ))}
                 </select>
               </div>
-              <textarea
+              <AutoResizeTextarea
                 rows={2}
                 value={edrFinal}
                 onChange={(e) => setEdrFinal(e.target.value)}
                 placeholder="1. 最终结论：决定采用什么方案？"
                 className="workbench-textarea"
               />
-              <textarea
+              <AutoResizeTextarea
                 rows={2}
                 value={edrAlt}
                 onChange={(e) => setEdrAlt(e.target.value)}
                 placeholder="2. 备选与舍弃原因：放弃了哪些方案，为什么？"
                 className="workbench-textarea"
               />
-              <textarea
+              <AutoResizeTextarea
                 rows={2}
                 value={edrRat}
                 onChange={(e) => setEdrRat(e.target.value)}
@@ -465,8 +466,9 @@ export function KnowledgeView() {
                   ))}
                 </select>
               </div>
-              <textarea
+              <AutoResizeTextarea
                 rows={4}
+                maxHeight={520}
                 value={noteContent}
                 onChange={(e) => setNoteContent(e.target.value)}
                 placeholder="记录要点…"

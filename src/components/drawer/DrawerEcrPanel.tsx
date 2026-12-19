@@ -1,9 +1,16 @@
 import React, { useMemo } from 'react';
-import { ListChecks } from 'lucide-react';
+import { CheckCircle2, ExternalLink, ListChecks } from 'lucide-react';
 import {
   calculateEcrImpact,
   deriveMandatoryChecklistFromEcr,
 } from '../../engines/ecrEngine';
+import {
+  buildDrawerEcrKey,
+  findLinkedWorkItemForDrawerEcr,
+  isWorkItemDoneStatus,
+  parseDerivedEcrChecklistText,
+  type EcrItemKind,
+} from '../../engines/syncEngine';
 import { resolveEcrConfig } from '../../engines/workspaceConfigEngine';
 import { useWorkspace } from '../../store/useWorkspaceStore';
 import type { EcrStageCode, WorkItem } from '../../types/schema';
@@ -20,7 +27,7 @@ const COST_BARS = [
 ] as const;
 
 export function DrawerEcrPanel({ item }: DrawerEcrPanelProps) {
-  const { data, updateWorkItem, createWorkItem, showNotice } = useWorkspace();
+  const { data, updateWorkItem, createWorkItem, selectItem, showNotice } = useWorkspace();
 
   const ecrConfig = useMemo(
     () => resolveEcrConfig(data.customConfig),
@@ -75,41 +82,108 @@ export function DrawerEcrPanel({ item }: DrawerEcrPanelProps) {
       showNotice('必须更新项均已存在于检查清单中，未重复添加');
       return;
     }
-    updateWorkItem(item.id, { checklist: nextChecklist });
-    showNotice(`已将 ${addedCount} 条 ECR 必更/强制项派生至子任务检查清单`);
+    const syncedChecklist = nextChecklist.map((c) => {
+      const parsed = parseDerivedEcrChecklistText(c.text, stage);
+      if (!parsed) return c;
+      const key = buildDrawerEcrKey(parsed.stageCode, parsed.itemKind, parsed.name);
+      return ecrChecked[key] ? { ...c, done: true } : c;
+    });
+    updateWorkItem(item.id, { checklist: syncedChecklist });
+    showNotice(`已将 ${addedCount} 条 ECR 必更/强制项派生至子任务检查清单（双向同步）`);
   };
 
-  const handleConvertEcrToTodo = (titleText: string) => {
-    const fullTitle = `[ECR] ${titleText}（${item.title.slice(0, 14)}）`;
-    const dup = data.workItems.some(
-      (w) => w.project === item.project && w.title === fullTitle
+  const handleConvertEcrToTodo = (itemKind: EcrItemKind, name: string) => {
+    const existing = findLinkedWorkItemForDrawerEcr(
+      data.workItems,
+      item.id,
+      stage,
+      itemKind,
+      name
     );
-    if (dup) {
-      showNotice('该变更项已转过待办，无需重复创建', 'warning');
+    if (existing) {
+      selectItem(existing.id);
       return;
     }
+    const titleText =
+      itemKind === 'doc'
+        ? `更新 ${name}`
+        : itemKind === 'eval'
+        ? `评估 ${name}`
+        : itemKind === 'role'
+        ? `协同通知 ${name}`
+        : name;
+    const fullTitle = `[ECR] ${titleText}（${item.title.slice(0, 14)}）`;
+    const ecrKey = buildDrawerEcrKey(stage, itemKind, name);
+    const alreadyDone = Boolean(ecrChecked[ecrKey]);
     createWorkItem({
       kind: 'quickMemo',
       title: fullTitle,
       project: item.project,
       category: '变更/ECR',
+      status: alreadyDone ? '已完成' : '未开始',
       projectPhase: item.projectPhase,
-      ecrStage: item.ecrStage,
+      ecrStage: stage,
       parentId: item.id,
+      sourceLink: {
+        type: 'ecr_drawer',
+        parentItemId: item.id,
+        stageCode: stage,
+        itemKind,
+        name,
+        ecrKey,
+      },
       resume: {
         stoppedAt: `源自 ${item.id} 变更影响评估`,
         ruledOut: '',
         firstStepBack: `完成 ${titleText}`,
       },
     });
-    showNotice(`已转为待办并双向关联：${titleText}`);
+    showNotice(`已转为待办并双向自动同步：${titleText}`);
+  };
+
+  const renderLinkedBadge = (
+    linked: WorkItem | undefined,
+    itemKind: EcrItemKind,
+    name: string
+  ) => {
+    if (!linked) {
+      return (
+        <button
+          type="button"
+          onClick={() => handleConvertEcrToTodo(itemKind, name)}
+          className="shrink-0 text-xs font-medium text-[var(--accent)] hover:underline whitespace-nowrap"
+        >
+          + 转为待办
+        </button>
+      );
+    }
+    const done = isWorkItemDoneStatus(linked.status);
+    return (
+      <button
+        type="button"
+        onClick={() => selectItem(linked.id)}
+        title={`点击查看子待办 ${linked.id}（状态自动双向同步）`}
+        className={`inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium whitespace-nowrap transition-colors ${
+          done
+            ? 'bg-[var(--sem-green-soft)] text-[var(--sem-green-text)] hover:brightness-95'
+            : 'bg-[var(--accent-soft)] text-[var(--accent)] hover:brightness-95'
+        }`}
+      >
+        {done ? (
+          <CheckCircle2 className="h-3 w-3" />
+        ) : (
+          <ExternalLink className="h-3 w-3" />
+        )}
+        <span>{done ? '已完成' : linked.status}</span>
+      </button>
+    );
   };
 
   const allKeys = [
-    ...ecrImpact.mandatoryStageActions.map((a) => `${stage}_act_${a}`),
-    ...ecrImpact.mandatoryDocs.map((d) => `${stage}_doc_${d.name}`),
-    ...ecrImpact.evaluateDocs.map((d) => `${stage}_eval_${d.name}`),
-    ...ecrImpact.personnel.map((p) => `${stage}_role_${p.role}`),
+    ...ecrImpact.mandatoryStageActions.map((a) => buildDrawerEcrKey(stage, 'action', a)),
+    ...ecrImpact.mandatoryDocs.map((d) => buildDrawerEcrKey(stage, 'doc', d.name)),
+    ...ecrImpact.evaluateDocs.map((d) => buildDrawerEcrKey(stage, 'eval', d.name)),
+    ...ecrImpact.personnel.map((p) => buildDrawerEcrKey(stage, 'role', p.role)),
   ];
   const checkedCount = allKeys.filter((k) => ecrChecked[k]).length;
 
@@ -217,8 +291,15 @@ export function DrawerEcrPanel({ item }: DrawerEcrPanelProps) {
           1. {ecrImpact.stage.code} 阶段强制动作（{ecrImpact.stage.costText}）
         </div>
         {ecrImpact.mandatoryStageActions.map((act) => {
-          const key = `${stage}_act_${act}`;
+          const key = buildDrawerEcrKey(stage, 'action', act);
           const done = Boolean(ecrChecked[key]);
+          const linked = findLinkedWorkItemForDrawerEcr(
+            data.workItems,
+            item.id,
+            stage,
+            'action',
+            act
+          );
           return (
             <div
               key={act}
@@ -233,13 +314,7 @@ export function DrawerEcrPanel({ item }: DrawerEcrPanelProps) {
                 />
                 <span className={done ? 'line-through opacity-60' : ''}>{act}</span>
               </label>
-              <button
-                type="button"
-                onClick={() => handleConvertEcrToTodo(act)}
-                className="shrink-0 text-xs text-[var(--accent)] hover:underline whitespace-nowrap"
-              >
-                + 转为待办
-              </button>
+              {renderLinkedBadge(linked, 'action', act)}
             </div>
           );
         })}
@@ -254,8 +329,15 @@ export function DrawerEcrPanel({ item }: DrawerEcrPanelProps) {
                 2A. 必须更新交付物（{ecrImpact.mandatoryDocs.length}）
               </div>
               {ecrImpact.mandatoryDocs.map((doc) => {
-                const key = `${stage}_doc_${doc.name}`;
+                const key = buildDrawerEcrKey(stage, 'doc', doc.name);
                 const done = Boolean(ecrChecked[key]);
+                const linked = findLinkedWorkItemForDrawerEcr(
+                  data.workItems,
+                  item.id,
+                  stage,
+                  'doc',
+                  doc.name
+                );
                 return (
                   <div
                     key={doc.name}
@@ -275,13 +357,7 @@ export function DrawerEcrPanel({ item }: DrawerEcrPanelProps) {
                         </span>
                       </span>
                     </label>
-                    <button
-                      type="button"
-                      onClick={() => handleConvertEcrToTodo(`更新 ${doc.name}`)}
-                      className="shrink-0 text-xs font-medium text-[var(--accent)] hover:underline whitespace-nowrap"
-                    >
-                      + 转为待办
-                    </button>
+                    {renderLinkedBadge(linked, 'doc', doc.name)}
                   </div>
                 );
               })}
@@ -294,24 +370,34 @@ export function DrawerEcrPanel({ item }: DrawerEcrPanelProps) {
                 2B. 建议评估更新交付物（{ecrImpact.evaluateDocs.length}）
               </div>
               {ecrImpact.evaluateDocs.map((doc) => {
-                const key = `${stage}_eval_${doc.name}`;
+                const key = buildDrawerEcrKey(stage, 'eval', doc.name);
                 const done = Boolean(ecrChecked[key]);
+                const linked = findLinkedWorkItemForDrawerEcr(
+                  data.workItems,
+                  item.id,
+                  stage,
+                  'eval',
+                  doc.name
+                );
                 return (
-                  <label
+                  <div
                     key={doc.name}
-                    className="flex items-start gap-2 text-xs text-[var(--text-secondary)] cursor-pointer"
+                    className="flex items-center justify-between gap-2 text-xs text-[var(--text-secondary)]"
                   >
-                    <input
-                      type="checkbox"
-                      checked={done}
-                      onChange={() => toggleEcrCheck(key)}
-                      className="mt-0.5 rounded accent-[var(--accent)]"
-                    />
-                    <span className={done ? 'line-through opacity-60' : ''}>
-                      {doc.name}
-                      <span className="ml-1.5 text-[var(--text-muted)]">{doc.owner}</span>
-                    </span>
-                  </label>
+                    <label className="flex flex-1 items-start gap-2 cursor-pointer min-w-0">
+                      <input
+                        type="checkbox"
+                        checked={done}
+                        onChange={() => toggleEcrCheck(key)}
+                        className="mt-0.5 rounded accent-[var(--accent)]"
+                      />
+                      <span className={done ? 'line-through opacity-60' : ''}>
+                        {doc.name}
+                        <span className="ml-1.5 text-[var(--text-muted)]">{doc.owner}</span>
+                      </span>
+                    </label>
+                    {renderLinkedBadge(linked, 'eval', doc.name)}
+                  </div>
                 );
               })}
             </div>
@@ -326,33 +412,45 @@ export function DrawerEcrPanel({ item }: DrawerEcrPanelProps) {
             3. 人员通知矩阵（{ecrImpact.personnel.length}）
           </div>
           {ecrImpact.personnel.map((p) => {
-            const key = `${stage}_role_${p.role}`;
+            const key = buildDrawerEcrKey(stage, 'role', p.role);
             const done = Boolean(ecrChecked[key]);
+            const linked = findLinkedWorkItemForDrawerEcr(
+              data.workItems,
+              item.id,
+              stage,
+              'role',
+              p.role
+            );
             return (
-              <label
+              <div
                 key={p.role}
-                className="flex items-start gap-2 text-xs cursor-pointer"
+                className="flex items-start justify-between gap-2 text-xs"
               >
-                <input
-                  type="checkbox"
-                  checked={done}
-                  onChange={() => toggleEcrCheck(key)}
-                  className="mt-0.5 rounded accent-[var(--accent)]"
-                />
-                <div className={done ? 'line-through opacity-60 space-y-0.5' : 'space-y-0.5'}>
-                  <div className="font-medium text-[var(--text-primary)]">
-                    {p.role}
-                    {p.contact && (
-                      <span className="ml-1.5 font-normal text-[var(--sem-teal-text)]">
-                        · {p.contact.primaryPerson}（需提前 {p.contact.leadTimeDays} 天）
-                      </span>
-                    )}
+                <label className="flex flex-1 items-start gap-2 cursor-pointer min-w-0">
+                  <input
+                    type="checkbox"
+                    checked={done}
+                    onChange={() => toggleEcrCheck(key)}
+                    className="mt-0.5 rounded accent-[var(--accent)]"
+                  />
+                  <div className={done ? 'line-through opacity-60 space-y-0.5' : 'space-y-0.5'}>
+                    <div className="font-medium text-[var(--text-primary)]">
+                      {p.role}
+                      {p.contact && (
+                        <span className="ml-1.5 font-normal text-[var(--sem-teal-text)]">
+                          {p.contact.primaryPerson?.trim()
+                            ? `· ${p.contact.primaryPerson.trim()}（需提前 ${p.contact.leadTimeDays} 天）`
+                            : `（需提前 ${p.contact.leadTimeDays} 天）`}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                      {p.actions.join('；')}
+                    </p>
                   </div>
-                  <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                    {p.actions.join('；')}
-                  </p>
-                </div>
-              </label>
+                </label>
+                {renderLinkedBadge(linked, 'role', p.role)}
+              </div>
             );
           })}
         </div>

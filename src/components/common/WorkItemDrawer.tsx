@@ -19,6 +19,7 @@ import { DrawerIssueDiagnosis } from '../drawer/DrawerIssueDiagnosis';
 import { DrawerMetadataSection } from '../drawer/DrawerMetadataSection';
 import { DrawerPropertyBar } from '../drawer/DrawerPropertyBar';
 import { DrawerResumeCard } from '../drawer/DrawerResumeCard';
+import { AutoResizeTextarea } from './AutoResizeTextarea';
 
 export function WorkItemDrawer() {
   const {
@@ -44,7 +45,7 @@ export function WorkItemDrawer() {
   const [moreMetaOpen, setMoreMetaOpen] = useState(false);
   const [highlightVerify, setHighlightVerify] = useState(false);
   const [titleDraft, setTitleDraft] = useState(item?.title ?? '');
-  const titleInputRef = useRef<HTMLInputElement | null>(null);
+  const titleInputRef = useRef<HTMLTextAreaElement | null>(null);
 
   // Sync local title draft whenever switching items or external title updates occur
   useEffect(() => {
@@ -238,14 +239,15 @@ export function WorkItemDrawer() {
 
         {/* 3. Local-state Title Input (commits onBlur / Enter) */}
         <div>
-          <input
+          <AutoResizeTextarea
             ref={titleInputRef}
-            type="text"
+            rows={1}
+            maxHeight={140}
             value={titleDraft}
             onChange={(e) => setTitleDraft(e.target.value)}
             onBlur={commitTitleDraft}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 commitTitleDraft();
                 e.currentTarget.blur();
@@ -256,7 +258,7 @@ export function WorkItemDrawer() {
             }}
             aria-label="事项标题"
             placeholder="输入标题…"
-            className="workbench-field-inline w-full py-1 text-base font-semibold text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+            className="workbench-field-inline w-full py-1 text-base font-semibold leading-snug text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
           />
         </div>
 
@@ -309,8 +311,8 @@ export function WorkItemDrawer() {
                 <>
                   <label className="block">
                     <span className="block t-label mb-1">任务说明</span>
-                    <textarea
-                      rows={3}
+                    <AutoResizeTextarea
+                      rows={2}
                       value={item.description ?? ''}
                       onChange={(e) =>
                         updateWorkItem(item.id, { description: e.target.value })
@@ -321,8 +323,8 @@ export function WorkItemDrawer() {
                   </label>
                   <label className="block">
                     <span className="block t-label mb-1">交付物 / 验收标准</span>
-                    <input
-                      type="text"
+                    <AutoResizeTextarea
+                      rows={1}
                       value={item.deliverable ?? ''}
                       onChange={(e) =>
                         updateWorkItem(item.id, { deliverable: e.target.value })

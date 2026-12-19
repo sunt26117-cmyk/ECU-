@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { FileText } from 'lucide-react';
 import { addDays, formatDateISO } from '../../data/demoSeed';
 import { useWorkspace } from '../../store/useWorkspaceStore';
+import { AutoResizeTextarea } from '../common/AutoResizeTextarea';
 import { Dialog } from '../common/Dialog';
 
 export function MeetingModeModal() {
@@ -188,7 +189,7 @@ export function MeetingModeModal() {
               <span className="block text-xs font-medium text-[var(--text-primary)] mb-1">
                 1. 今天确认了什么（每行一条）
               </span>
-              <textarea
+              <AutoResizeTextarea
                 rows={4}
                 value={confirmedText}
                 onChange={(e) => setConfirmedText(e.target.value)}
@@ -201,7 +202,7 @@ export function MeetingModeModal() {
               <span className="block text-xs font-medium text-[var(--text-primary)] mb-1">
                 2. 我需要做什么（每行一条 → 我的承诺任务）
               </span>
-              <textarea
+              <AutoResizeTextarea
                 rows={4}
                 value={myActionsText}
                 onChange={(e) => setMyActionsText(e.target.value)}
@@ -212,13 +213,13 @@ export function MeetingModeModal() {
 
             <label className="block">
               <span className="block text-xs font-medium text-[var(--text-primary)] mb-1">
-                3. 谁需要给我反馈（可写「张三：xxx」→ 等待事项）
+                3. 谁需要给我反馈（可写「角色或姓名：xxx」→ 等待事项）
               </span>
-              <textarea
+              <AutoResizeTextarea
                 rows={4}
                 value={waitingText}
                 onChange={(e) => setWaitingText(e.target.value)}
-                placeholder="李工：确认下周三 BCI 实验室槽位&#10;孙工：反馈二供样品到货日"
+                placeholder="EMC 实验室：确认下周三 BCI 槽位&#10;采购：反馈二供样品到货日"
                 className="w-full rounded-lg border border-[var(--border-control)] bg-[var(--bg-canvas)] p-2.5 text-xs leading-relaxed focus:border-[var(--accent)] focus:outline-none"
               />
             </label>
@@ -227,7 +228,7 @@ export function MeetingModeModal() {
               <span className="block text-xs font-medium text-[var(--text-primary)] mb-1">
                 4. 还有什么没有结论（归档留痕）
               </span>
-              <textarea
+              <AutoResizeTextarea
                 rows={4}
                 value={openQuestionsText}
                 onChange={(e) => setOpenQuestionsText(e.target.value)}

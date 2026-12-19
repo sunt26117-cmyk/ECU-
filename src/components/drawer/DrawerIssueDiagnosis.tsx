@@ -8,6 +8,7 @@ import type {
   HypothesisState,
   WorkItem,
 } from '../../types/schema';
+import { AutoResizeTextarea } from '../common/AutoResizeTextarea';
 
 // Dual-coded (shape + semantic color) 5-state hypothesis indicators for color-vision accessibility
 const HYPOTHESIS_STATES: Array<{
@@ -226,14 +227,15 @@ export function DrawerIssueDiagnosis({
                         </button>
                       </div>
                     </div>
-                    <input
-                      type="text"
+                    <AutoResizeTextarea
+                      rows={1}
+                      maxHeight={160}
                       value={hyp.evidence ?? ''}
                       onChange={(e) =>
                         handleUpdateHyp(hyp.id, { evidence: e.target.value })
                       }
                       placeholder="填写验证依据或排除证据…"
-                      className="mt-1 w-full bg-transparent text-xs text-[var(--text-secondary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+                      className="mt-1 w-full bg-transparent text-xs leading-relaxed text-[var(--text-secondary)] placeholder:text-[var(--text-muted)] focus:outline-none"
                     />
                   </div>
                 </div>
@@ -340,8 +342,9 @@ export function DrawerIssueDiagnosis({
                 </div>
 
                 <div className="grid grid-cols-2 gap-1.5">
-                  <input
-                    type="text"
+                  <AutoResizeTextarea
+                    rows={1}
+                    maxHeight={140}
                     value={exp.variableChanged}
                     onChange={(e) =>
                       handleUpdateExperiment(exp.id, {
@@ -349,10 +352,11 @@ export function DrawerIssueDiagnosis({
                       })
                     }
                     placeholder="修改变量（如 Rg 改为 100R）"
-                    className="rounded border border-[var(--border-control)] bg-[var(--bg-surface)] px-2 py-1 text-xs text-[var(--text-primary)]"
+                    className="w-full rounded border border-[var(--border-control)] bg-[var(--bg-surface)] px-2 py-1 text-xs leading-snug text-[var(--text-primary)]"
                   />
-                  <input
-                    type="text"
+                  <AutoResizeTextarea
+                    rows={1}
+                    maxHeight={140}
                     value={exp.testCondition}
                     onChange={(e) =>
                       handleUpdateExperiment(exp.id, {
@@ -360,19 +364,21 @@ export function DrawerIssueDiagnosis({
                       })
                     }
                     placeholder="测试工况（电压/负载/温度）"
-                    className="rounded border border-[var(--border-control)] bg-[var(--bg-surface)] px-2 py-1 text-xs text-[var(--text-primary)]"
+                    className="w-full rounded border border-[var(--border-control)] bg-[var(--bg-surface)] px-2 py-1 text-xs leading-snug text-[var(--text-primary)]"
                   />
-                  <input
-                    type="text"
+                  <AutoResizeTextarea
+                    rows={1}
+                    maxHeight={140}
                     value={exp.result}
                     onChange={(e) =>
                       handleUpdateExperiment(exp.id, { result: e.target.value })
                     }
                     placeholder="实测结果数据"
-                    className="rounded border border-[var(--border-control)] bg-[var(--bg-surface)] px-2 py-1 text-xs text-[var(--text-primary)]"
+                    className="w-full rounded border border-[var(--border-control)] bg-[var(--bg-surface)] px-2 py-1 text-xs leading-snug text-[var(--text-primary)]"
                   />
-                  <input
-                    type="text"
+                  <AutoResizeTextarea
+                    rows={1}
+                    maxHeight={140}
                     value={exp.conclusion}
                     onChange={(e) =>
                       handleUpdateExperiment(exp.id, {
@@ -380,7 +386,7 @@ export function DrawerIssueDiagnosis({
                       })
                     }
                     placeholder="阶段结论"
-                    className="rounded border border-[var(--border-control)] bg-[var(--bg-surface)] px-2 py-1 text-xs text-[var(--text-primary)]"
+                    className="w-full rounded border border-[var(--border-control)] bg-[var(--bg-surface)] px-2 py-1 text-xs leading-snug text-[var(--text-primary)]"
                   />
                 </div>
 
@@ -415,7 +421,7 @@ export function DrawerIssueDiagnosis({
           <span className="block text-xs text-[var(--text-muted)] mb-1">
             故障现象与边界条件
           </span>
-          <textarea
+          <AutoResizeTextarea
             rows={2}
             value={item.symptom ?? ''}
             onChange={(e) => updateWorkItem(item.id, { symptom: e.target.value })}
@@ -426,7 +432,7 @@ export function DrawerIssueDiagnosis({
           <span className="block text-xs text-[var(--text-muted)] mb-1">
             根因与整改措施
           </span>
-          <textarea
+          <AutoResizeTextarea
             rows={2}
             value={item.correctiveAction ?? ''}
             onChange={(e) =>
@@ -445,7 +451,7 @@ export function DrawerIssueDiagnosis({
           >
             验证依据（关闭硬件问题前必填）
           </span>
-          <textarea
+          <AutoResizeTextarea
             ref={verifyRef}
             rows={2}
             value={item.verificationEvidence ?? ''}

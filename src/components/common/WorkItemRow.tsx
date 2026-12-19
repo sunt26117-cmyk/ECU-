@@ -459,16 +459,6 @@ export function WorkItemRow({
             </button>
           </div>
         )}
-
-        {isReminderOpen && (
-          <div className="absolute right-0 top-8 z-30">
-            <QuickReminderPopover
-              itemId={item.id}
-              dueDate={item.dueDate}
-              onClose={closeReminder}
-            />
-          </div>
-        )}
       </div>
     </div>
   );

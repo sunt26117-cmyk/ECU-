@@ -150,7 +150,7 @@ export function ProjectView() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-[1120px] px-4 sm:px-7 py-5 pb-20 md:pb-10 space-y-5">
+    <div className="mx-auto w-full max-w-[1680px] px-4 sm:px-7 xl:px-10 py-5 pb-20 md:pb-10 space-y-5">
       {/* Top Project Switcher */}
       <header className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">

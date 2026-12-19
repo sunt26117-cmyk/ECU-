@@ -124,6 +124,30 @@ export interface ProgressLog {
   createdAt: string;
 }
 
+export type WorkItemSourceLink =
+  | {
+      type: 'ecr_sandbox';
+      project: string;
+      stageCode: EcrStageCode;
+      itemKind: 'doc' | 'eval' | 'action';
+      name: string;
+      checklistKey: string;
+    }
+  | {
+      type: 'ecr_drawer';
+      parentItemId: string;
+      stageCode: EcrStageCode;
+      itemKind: 'doc' | 'eval' | 'action' | 'role';
+      name: string;
+      ecrKey: string;
+    }
+  | {
+      type: 'vmodel';
+      project: string;
+      stageId: string;
+      checkItemId: string;
+    };
+
 export interface WorkItem {
   id: string;
   kind: WorkItemKind;
@@ -138,6 +162,7 @@ export interface WorkItem {
   ecrStage?: EcrStageCode;
   triggers?: string[]; // T01..T15 or custom
   ecrChecked?: Record<string, boolean>;
+  sourceLink?: WorkItemSourceLink;
   dueDate?: string; // YYYY-MM-DD
   doneDate?: string; // YYYY-MM-DD
   waitingOn?: string;

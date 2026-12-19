@@ -10,16 +10,22 @@ const __dirname = path.dirname(__filename);
 const rootDir = path.resolve(__dirname, '..');
 const tempOutDir = path.resolve(rootDir, 'dist-singlefile');
 const targetDir = path.resolve(rootDir, 'public/downloads');
-const targetFile = path.resolve(targetDir, 'ECU_硬件工程工作台_V26_离线单文件.html');
+const targetHtmlFile = path.resolve(targetDir, 'ECU_硬件工程工作台_V26_离线单文件.html');
+const targetTemplateFile = path.resolve(targetDir, 'ecu-v26-offline-bundle.txt');
 
 async function buildSingleFile() {
+  process.env.NODE_ENV = 'production';
   fs.rmSync(tempOutDir, { recursive: true, force: true });
 
   await build({
     root: rootDir,
+    mode: 'production',
     configFile: false,
     base: './',
     publicDir: false,
+    define: {
+      'process.env.NODE_ENV': '"production"',
+    },
     plugins: [react(), tailwindcss()],
     resolve: {
       dedupe: ['react', 'react-dom'],
@@ -68,12 +74,18 @@ async function buildSingleFile() {
   const safeJs = jsCode.replace(/<\/script/gi, '<\\/script');
   html = html.replace('</body>', () => `<script>\n${safeJs}\n</script>\n</body>`);
 
+  if (!html.includes('id="root"') || !html.includes('</script>\n</body>')) {
+    throw new Error('Single-file HTML post-check failed');
+  }
+
   fs.mkdirSync(targetDir, { recursive: true });
-  fs.writeFileSync(targetFile, html, 'utf8');
+  fs.writeFileSync(targetHtmlFile, html, 'utf8');
+  fs.writeFileSync(targetTemplateFile, html, 'utf8');
   fs.rmSync(tempOutDir, { recursive: true, force: true });
 
-  const kb = (fs.statSync(targetFile).size / 1024).toFixed(1);
-  console.log(`Built standalone offline single-file HTML: ${targetFile} (${kb} KB)`);
+  const kb = (fs.statSync(targetHtmlFile).size / 1024).toFixed(1);
+  console.log(`Built standalone offline single-file HTML: ${targetHtmlFile} (${kb} KB)`);
+  console.log(`Built proxy-safe offline template: ${targetTemplateFile} (${kb} KB)`);
 }
 
 buildSingleFile().catch((err) => {

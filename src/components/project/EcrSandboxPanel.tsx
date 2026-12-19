@@ -1,9 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, SlidersHorizontal } from 'lucide-react';
+import { Check, CheckCircle2, ExternalLink, SlidersHorizontal, UserCog } from 'lucide-react';
 import { calculateEcrImpact } from '../../engines/ecrEngine';
+import {
+  buildSandboxEcrKey,
+  findLinkedWorkItemForSandboxEcr,
+  isWorkItemDoneStatus,
+} from '../../engines/syncEngine';
 import { resolveEcrConfig } from '../../engines/workspaceConfigEngine';
 import { useWorkspace } from '../../store/useWorkspaceStore';
-import type { EcrStageCode, ProjectProfile } from '../../types/schema';
+import type { EcrStageCode, ProjectProfile, WorkItem } from '../../types/schema';
 import { EcrRuleEditorModal } from './EcrRuleEditorModal';
 
 interface EcrSandboxPanelProps {
@@ -20,6 +25,8 @@ const COST_SEGMENTS = [
 export function EcrSandboxPanel({ project }: EcrSandboxPanelProps) {
   const {
     data,
+    setActiveTab,
+    selectItem,
     createWorkItem,
     addEcrHistory,
     toggleEcrChecklist,
@@ -55,26 +62,87 @@ export function EcrSandboxPanel({ project }: EcrSandboxPanelProps) {
     [data.ecrHistory, project.name]
   );
 
-  const handleConvertEcrAction = (label: string) => {
-    const title = `[ECR ${ecrStage}] ${label}`;
-    if (data.workItems.some((w) => w.project === project.name && w.title === title)) {
-      showNotice('该变更待办已存在', 'warning');
+  const handleConvertEcrAction = (
+    itemKind: 'doc' | 'eval' | 'action',
+    name: string
+  ) => {
+    const existing = findLinkedWorkItemForSandboxEcr(
+      data.workItems,
+      project.name,
+      ecrStage,
+      itemKind,
+      name
+    );
+    if (existing) {
+      selectItem(existing.id);
       return;
     }
+    const label =
+      itemKind === 'doc' ? `更新 ${name}` : itemKind === 'eval' ? `评估 ${name}` : name;
+    const title = `[ECR ${ecrStage}] ${label}`;
+    const checklistKey = buildSandboxEcrKey(project.name, ecrStage, itemKind, name);
+    const alreadyChecked = Boolean(data.ecrChecklistDone[checklistKey]);
     createWorkItem({
       kind: 'quickMemo',
       title,
       project: project.name,
       category: '变更/ECR',
+      status: alreadyChecked ? '已完成' : '未开始',
       ecrStage,
       triggers: ecrImpact.selectedTriggers,
+      sourceLink: {
+        type: 'ecr_sandbox',
+        project: project.name,
+        stageCode: ecrStage,
+        itemKind,
+        name,
+        checklistKey,
+      },
       resume: {
         stoppedAt: `源自项目 ECR 沙盘（${ecrStage} / ${ecrImpact.selectedTriggers.join(',')}）`,
         ruledOut: '',
         firstStepBack: `执行 ${label}`,
       },
     });
-    showNotice(`已转为待办：${label}`);
+    showNotice(`已转为待办并自动关联同步：${label}`);
+  };
+
+  const renderLinkedTaskAction = (
+    linked: WorkItem | undefined,
+    itemKind: 'doc' | 'eval' | 'action',
+    name: string
+  ) => {
+    if (!linked) {
+      return (
+        <button
+          type="button"
+          onClick={() => handleConvertEcrAction(itemKind, name)}
+          className="text-xs text-[var(--accent)] hover:underline whitespace-nowrap shrink-0"
+        >
+          + 转待办
+        </button>
+      );
+    }
+    const done = isWorkItemDoneStatus(linked.status);
+    return (
+      <button
+        type="button"
+        onClick={() => selectItem(linked.id)}
+        title={`点击查看关联事项 ${linked.id}（状态自动双向同步）`}
+        className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
+          done
+            ? 'bg-[var(--sem-green-soft)] text-[var(--sem-green-text)] hover:brightness-95'
+            : 'bg-[var(--accent-soft)] text-[var(--accent)] hover:brightness-95'
+        }`}
+      >
+        {done ? (
+          <CheckCircle2 className="h-3 w-3" />
+        ) : (
+          <ExternalLink className="h-3 w-3" />
+        )}
+        <span>{done ? '已完成' : linked.status}</span>
+      </button>
+    );
   };
 
   const handleSaveEcrLog = () => {
@@ -219,14 +287,37 @@ export function EcrSandboxPanel({ project }: EcrSandboxPanelProps) {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 pt-1">
         {/* Col 1: Mandatory Docs */}
         <div className="rounded-xl border border-[var(--sem-red)]/30 bg-[var(--sem-red-soft)] p-3.5 space-y-2 text-xs">
-          <div className="font-semibold text-[var(--sem-red-text)]">
-            必须更新交付物（{ecrImpact.mandatoryDocs.length}）
+          <div className="flex items-center justify-between gap-2">
+            <div className="font-semibold text-[var(--sem-red-text)]">
+              必须更新交付物（{ecrImpact.mandatoryDocs.length}）
+            </div>
+            {ecrImpact.mandatoryDocs.length > 0 && (
+              <span className="font-mono-num text-[var(--sem-red-text)]/80">
+                {
+                  ecrImpact.mandatoryDocs.filter((doc) =>
+                    Boolean(
+                      data.ecrChecklistDone[
+                        buildSandboxEcrKey(project.name, ecrStage, 'doc', doc.name)
+                      ]
+                    )
+                  ).length
+                }
+                /{ecrImpact.mandatoryDocs.length}
+              </span>
+            )}
           </div>
           {ecrImpact.mandatoryDocs.length === 0 ? (
             <p className="text-[var(--text-muted)]">当前勾选暂无强制必更文档。</p>
           ) : (
             ecrImpact.mandatoryDocs.map((doc) => {
-              const key = `${project.name}_${ecrStage}_${doc.name}`;
+              const key = buildSandboxEcrKey(project.name, ecrStage, 'doc', doc.name);
+              const linked = findLinkedWorkItemForSandboxEcr(
+                data.workItems,
+                project.name,
+                ecrStage,
+                'doc',
+                doc.name
+              );
               const checked = Boolean(data.ecrChecklistDone[key]);
               return (
                 <div key={doc.name} className="flex items-center justify-between gap-2">
@@ -245,13 +336,7 @@ export function EcrSandboxPanel({ project }: EcrSandboxPanelProps) {
                       {doc.name}
                     </span>
                   </label>
-                  <button
-                    type="button"
-                    onClick={() => handleConvertEcrAction(`更新 ${doc.name}`)}
-                    className="text-xs text-[var(--accent)] hover:underline whitespace-nowrap shrink-0"
-                  >
-                    + 转待办
-                  </button>
+                  {renderLinkedTaskAction(linked, 'doc', doc.name)}
                 </div>
               );
             })
@@ -267,15 +352,38 @@ export function EcrSandboxPanel({ project }: EcrSandboxPanelProps) {
             {ecrImpact.evaluateDocs.length === 0 ? (
               <p className="text-[var(--text-muted)]">无额外评估项。</p>
             ) : (
-              <div className="flex flex-wrap gap-1.5">
-                {ecrImpact.evaluateDocs.map((doc) => (
-                  <span
-                    key={doc.name}
-                    className="rounded-md bg-[var(--bg-surface)]/85 border border-[var(--border-hairline)] px-2 py-0.5 text-[var(--text-primary)]"
-                  >
-                    {doc.name}
-                  </span>
-                ))}
+              <div className="space-y-1.5">
+                {ecrImpact.evaluateDocs.map((doc) => {
+                  const key = buildSandboxEcrKey(project.name, ecrStage, 'eval', doc.name);
+                  const linked = findLinkedWorkItemForSandboxEcr(
+                    data.workItems,
+                    project.name,
+                    ecrStage,
+                    'eval',
+                    doc.name
+                  );
+                  const checked = Boolean(data.ecrChecklistDone[key]);
+                  return (
+                    <div key={doc.name} className="flex items-center justify-between gap-2">
+                      <label className="flex items-center gap-2 cursor-pointer min-w-0">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleEcrChecklist(key)}
+                          className="rounded accent-[var(--accent)] shrink-0"
+                        />
+                        <span
+                          className={`truncate ${
+                            checked ? 'line-through opacity-60' : 'text-[var(--text-primary)]'
+                          }`}
+                        >
+                          {doc.name}
+                        </span>
+                      </label>
+                      {renderLinkedTaskAction(linked, 'eval', doc.name)}
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -284,46 +392,86 @@ export function EcrSandboxPanel({ project }: EcrSandboxPanelProps) {
             <div className="font-semibold text-[var(--text-primary)]">
               {ecrImpact.stage.code} 阶段强制动作（{ecrImpact.mandatoryStageActions.length}）
             </div>
-            {ecrImpact.mandatoryStageActions.map((act) => (
-              <div key={act} className="flex items-start justify-between gap-2">
-                <span className="text-[var(--text-secondary)]">• {act}</span>
-                <button
-                  type="button"
-                  onClick={() => handleConvertEcrAction(act)}
-                  className="text-[var(--accent)] hover:underline whitespace-nowrap shrink-0"
-                >
-                  + 转待办
-                </button>
-              </div>
-            ))}
+            {ecrImpact.mandatoryStageActions.map((act) => {
+              const key = buildSandboxEcrKey(project.name, ecrStage, 'action', act);
+              const linked = findLinkedWorkItemForSandboxEcr(
+                data.workItems,
+                project.name,
+                ecrStage,
+                'action',
+                act
+              );
+              const checked = Boolean(data.ecrChecklistDone[key]);
+              return (
+                <div key={act} className="flex items-start justify-between gap-2">
+                  <label className="flex items-start gap-2 cursor-pointer min-w-0">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleEcrChecklist(key)}
+                      className="mt-0.5 rounded accent-[var(--accent)] shrink-0"
+                    />
+                    <span
+                      className={
+                        checked
+                          ? 'line-through opacity-60 text-[var(--text-secondary)]'
+                          : 'text-[var(--text-secondary)]'
+                      }
+                    >
+                      {act}
+                    </span>
+                  </label>
+                  {renderLinkedTaskAction(linked, 'action', act)}
+                </div>
+              );
+            })}
           </div>
         </div>
 
         {/* Col 3: Personnel Matrix */}
-        <div className="rounded-xl border border-[var(--sem-teal)]/30 bg-[var(--sem-teal-soft)] p-3.5 space-y-2 text-xs">
-          <div className="font-semibold text-[var(--sem-teal-text)]">
-            协同接口人矩阵（{ecrImpact.personnel.length}）
+        <div className="flex flex-col rounded-xl border border-[var(--sem-teal)]/30 bg-[var(--sem-teal-soft)] p-3.5 space-y-2 text-xs">
+          <div className="flex items-center justify-between gap-2">
+            <div className="font-semibold text-[var(--sem-teal-text)]">
+              协同接口人矩阵（{ecrImpact.personnel.length}）
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                (window as unknown as { __ECU_PENDING_GUIDE_TAB__?: string }).__ECU_PENDING_GUIDE_TAB__ = 'contacts';
+                window.dispatchEvent(new CustomEvent('ecu:open-guide-tab', { detail: 'contacts' }));
+                setActiveTab('guide');
+              }}
+              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium text-[var(--sem-teal-text)] hover:bg-[var(--bg-surface)]/70 transition-colors whitespace-nowrap"
+            >
+              <UserCog className="h-3.5 w-3.5" />
+              编辑接口人
+            </button>
           </div>
           {ecrImpact.personnel.length === 0 ? (
             <p className="text-[var(--text-muted)]">当前变更不涉及额外跨部门通知。</p>
           ) : (
-            <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
-              {ecrImpact.personnel.map((p) => (
-                <div
-                  key={p.role}
-                  className="rounded-lg bg-[var(--bg-surface)]/85 border border-[var(--border-hairline)] p-2 space-y-0.5"
-                >
-                  <div className="font-medium text-[var(--text-primary)]">
-                    {p.role}
-                    {p.contact && (
-                      <span className="ml-1.5 font-normal text-[var(--sem-teal-text)]">
-                        · {p.contact.primaryPerson}（提前 {p.contact.leadTimeDays} 天）
-                      </span>
-                    )}
+            <div className="space-y-2">
+              {ecrImpact.personnel.map((p) => {
+                const personName = p.contact?.primaryPerson?.trim();
+                return (
+                  <div
+                    key={p.role}
+                    className="rounded-lg bg-[var(--bg-surface)]/85 border border-[var(--border-hairline)] p-2 space-y-0.5"
+                  >
+                    <div className="font-medium text-[var(--text-primary)]">
+                      {p.role}
+                      {p.contact && (
+                        <span className="ml-1.5 font-normal text-[var(--sem-teal-text)]">
+                          {personName
+                            ? `· ${personName}（提前 ${p.contact.leadTimeDays} 天）`
+                            : `（提前 ${p.contact.leadTimeDays} 天）`}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[var(--text-secondary)]">{p.actions.join('；')}</div>
                   </div>
-                  <div className="text-[var(--text-secondary)]">{p.actions.join('；')}</div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

@@ -14,6 +14,7 @@ import { resolveEcrConfig } from '../../engines/workspaceConfigEngine';
 import { storeBrowserFile } from '../../storage/idbFiles';
 import { useWorkspace } from '../../store/useWorkspaceStore';
 import type { AttachmentMeta, CollabContact, SceneGuide } from '../../types/schema';
+import { AutoResizeTextarea } from '../common/AutoResizeTextarea';
 import { OfflineFilePreviewPane } from '../common/OfflineFilePreviewPane';
 import { LibraryHeader } from '../layout/LibraryHeader';
 
@@ -31,7 +32,29 @@ export function GuideView() {
     showNotice,
   } = useWorkspace();
 
-  const [tab, setTab] = useState<GuideTab>('center');
+  const [tab, setTab] = useState<GuideTab>(() => {
+    const pending = (window as unknown as { __ECU_PENDING_GUIDE_TAB__?: string })
+      .__ECU_PENDING_GUIDE_TAB__;
+    if (pending === 'contacts') {
+      delete (window as unknown as { __ECU_PENDING_GUIDE_TAB__?: string })
+        .__ECU_PENDING_GUIDE_TAB__;
+      return 'contacts';
+    }
+    return 'center';
+  });
+
+  useEffect(() => {
+    const onOpenTab = (e: Event) => {
+      const detail = (e as CustomEvent<string>).detail;
+      if (detail === 'contacts' || detail === 'center') {
+        delete (window as unknown as { __ECU_PENDING_GUIDE_TAB__?: string })
+          .__ECU_PENDING_GUIDE_TAB__;
+        setTab(detail);
+      }
+    };
+    window.addEventListener('ecu:open-guide-tab', onOpenTab);
+    return () => window.removeEventListener('ecu:open-guide-tab', onOpenTab);
+  }, []);
   const [query, setQuery] = useState('');
   const [selectedGuideId, setSelectedGuideId] = useState<string>(
     data.sceneGuides[0]?.id ?? ''
@@ -221,7 +244,7 @@ export function GuideView() {
 
   const handleSaveContact = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!cScene.trim() || !cPerson.trim()) return;
+    if (!cScene.trim()) return;
     const contact: CollabContact = {
       id: editingContactId ?? `cc_${Date.now()}`,
       scene: cScene.trim(),
@@ -249,7 +272,7 @@ export function GuideView() {
   const totalDocs = data.sceneGuides.reduce((acc, g) => acc + g.docs.length, 0);
 
   return (
-    <div className="mx-auto w-full max-w-[1260px] px-4 sm:px-6 py-5 pb-20 md:pb-8 space-y-4">
+    <div className="mx-auto w-full max-w-[1680px] px-4 sm:px-7 xl:px-10 py-5 pb-20 md:pb-8 space-y-4">
       <LibraryHeader subtitle="离线 SOP 流程、参考文档实时预览与跨部门协作地图" />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -417,7 +440,7 @@ export function GuideView() {
                   <span className="text-[var(--text-secondary)] font-medium">
                     Q3 · 关键执行步骤（每行 1 步）
                   </span>
-                  <textarea
+                  <AutoResizeTextarea
                     rows={4}
                     value={gSteps}
                     onChange={(e) => setGSteps(e.target.value)}
@@ -450,7 +473,7 @@ export function GuideView() {
                   <span className="text-[var(--text-secondary)] font-medium">
                     Q6 · 常见工程坑（每行 1 条，将自动提示至任务抽屉）
                   </span>
-                  <textarea
+                  <AutoResizeTextarea
                     rows={3}
                     value={gPitfalls}
                     onChange={(e) => setGPitfalls(e.target.value)}
@@ -777,8 +800,7 @@ export function GuideView() {
                 type="text"
                 value={cPerson}
                 onChange={(e) => setCPerson(e.target.value)}
-                placeholder="主接口人（如：陈工）"
-                required
+                placeholder="主接口人姓名（选填，留空则仅显示角色）"
                 className="workbench-input"
               />
               <input
@@ -843,8 +865,10 @@ export function GuideView() {
             </form>
           )}
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {data.contacts.map((c) => (
+          <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
+            {data.contacts.map((c) => {
+              const displayTarget = c.primaryPerson.trim() || c.department || c.scene;
+              return (
               <div key={c.id} className="workbench-card p-4 space-y-2.5 text-xs">
                 <div className="flex items-start justify-between gap-2">
                   <div>
@@ -852,8 +876,11 @@ export function GuideView() {
                       {c.scene}
                     </div>
                     <div className="mt-0.5 text-[var(--text-muted)]">
-                      {c.department} · {c.primaryPerson}
-                      {c.backupPerson ? ` / 备：${c.backupPerson}` : ''}
+                      {c.department}
+                      {c.primaryPerson.trim()
+                        ? ` · ${c.primaryPerson.trim()}`
+                        : ' · 未填写具体接口人'}
+                      {c.backupPerson?.trim() ? ` / 备：${c.backupPerson.trim()}` : ''}
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -863,7 +890,7 @@ export function GuideView() {
                     <button
                       type="button"
                       onClick={() => openEditContact(c)}
-                      aria-label={`编辑联系人 ${c.primaryPerson}`}
+                      aria-label={`编辑联系人 ${displayTarget}`}
                       className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
                     >
                       <Edit3 className="h-3.5 w-3.5" />
@@ -871,7 +898,7 @@ export function GuideView() {
                     <button
                       type="button"
                       onClick={() => deleteContact(c.id)}
-                      aria-label={`删除联系人 ${c.primaryPerson}`}
+                      aria-label={`删除联系人 ${displayTarget}`}
                       className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--sem-red-soft)] hover:text-[var(--sem-red-text)]"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -897,7 +924,8 @@ export function GuideView() {
                   </div>
                 )}
               </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}

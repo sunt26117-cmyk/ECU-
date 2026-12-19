@@ -5,12 +5,17 @@ import {
   CheckCircle2,
   Circle,
   Clock,
+  ExternalLink,
   FileText,
   Plus,
   RotateCcw,
   Settings2,
   Trash2,
 } from 'lucide-react';
+import {
+  findLinkedWorkItemForVModel,
+  isWorkItemDoneStatus,
+} from '../../engines/syncEngine';
 import {
   computeVModelStageStats,
   getDefaultVModelStages,
@@ -25,6 +30,7 @@ import type {
   VModelCheckState,
   WorkItem,
 } from '../../types/schema';
+import { AutoResizeTextarea } from '../common/AutoResizeTextarea';
 
 interface VModelStageWorkspaceProps {
   project: ProjectProfile;
@@ -141,6 +147,43 @@ export function VModelStageWorkspace({
     if (!newItemText.trim()) return;
     addVModelItem(project.name, stage.id, newItemText.trim());
     setNewItemText('');
+  };
+
+  const handleConvertCheckToTask = (chk: VModelCheckItem) => {
+    const existing = findLinkedWorkItemForVModel(
+      data.workItems,
+      project.name,
+      stage.id,
+      chk.id
+    );
+    if (existing) {
+      selectItem(existing.id);
+      return;
+    }
+    const curState = getVModelItemState(chk);
+    createWorkItem({
+      kind: 'task',
+      title: `[${stageShort}] ${chk.text}`,
+      project: project.name,
+      category: 'V模型门禁',
+      projectPhase: stagePhases[0] ?? project.phase,
+      status: curState === 'done' ? '已完成' : '进行中',
+      sourceLink: {
+        type: 'vmodel',
+        project: project.name,
+        stageId: stage.id,
+        checkItemId: chk.id,
+      },
+      resume: {
+        stoppedAt: `源自 V 模型门禁「${stage.name}」`,
+        ruledOut: '',
+        firstStepBack: `完成门禁检查项：${chk.text}`,
+      },
+    });
+    if (curState === 'todo') {
+      updateVModelItem(project.name, stage.id, chk.id, { state: 'doing' });
+    }
+    showNotice(`已转为待办并与门禁双向同步：${chk.text}`);
   };
 
   const handleOpenTemplateEditor = () => {
@@ -361,8 +404,9 @@ export function VModelStageWorkspace({
               <div className="rounded-lg border border-[var(--accent)]/30 bg-[var(--accent-soft)] px-3 py-2 text-[var(--text-secondary)]">
                 修改「{stageShort}」的默认门禁模板（每行 1 条，新建项目时自动应用；不影响已有项目已勾选记录）。
               </div>
-              <textarea
-                rows={8}
+              <AutoResizeTextarea
+                rows={6}
+                maxHeight={520}
                 value={templateDraft}
                 onChange={(e) => setTemplateDraft(e.target.value)}
                 className="workbench-textarea font-mono-num"
@@ -409,6 +453,15 @@ export function VModelStageWorkspace({
                   items.map((chk) => {
                     const st = getVModelItemState(chk);
                     const meta = STATE_META[st];
+                    const linkedTask = findLinkedWorkItemForVModel(
+                      data.workItems,
+                      project.name,
+                      stage.id,
+                      chk.id
+                    );
+                    const linkedDone = linkedTask
+                      ? isWorkItemDoneStatus(linkedTask.status)
+                      : false;
                     const showNoteInput =
                       editingNoteId === chk.id || (st === 'waiver' && !chk.note);
                     return (
@@ -439,7 +492,34 @@ export function VModelStageWorkspace({
                             </span>
                           </div>
 
-                          <div className="flex items-center gap-1 shrink-0">
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {linkedTask ? (
+                              <button
+                                type="button"
+                                onClick={() => selectItem(linkedTask.id)}
+                                title={`点击查看关联任务 ${linkedTask.id}（状态自动双向同步）`}
+                                className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                                  linkedDone
+                                    ? 'bg-[var(--sem-green-soft)] text-[var(--sem-green-text)] hover:brightness-95'
+                                    : 'bg-[var(--accent-soft)] text-[var(--accent)] hover:brightness-95'
+                                }`}
+                              >
+                                {linkedDone ? (
+                                  <CheckCircle2 className="h-3 w-3" />
+                                ) : (
+                                  <ExternalLink className="h-3 w-3" />
+                                )}
+                                <span>{linkedDone ? '已同步完成' : linkedTask.status}</span>
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => handleConvertCheckToTask(chk)}
+                                className="rounded px-1.5 py-0.5 text-xs font-medium text-[var(--accent)] hover:bg-[var(--accent-soft)] whitespace-nowrap transition-colors"
+                              >
+                                + 转待办
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() =>

@@ -163,6 +163,7 @@ export function isBackupOverdue(lastBackupAt?: string, days = 7): boolean {
 
 export const OFFLINE_HTML_FILENAME = 'ECU_硬件工程工作台_V26_离线单文件.html';
 export const OFFLINE_HTML_URL = './downloads/ECU_硬件工程工作台_V26_离线单文件.html';
+export const OFFLINE_HTML_TEMPLATE_URL = './downloads/ecu-v26-offline-bundle.txt';
 
 function serializeForInlineScript(value: unknown): string {
   return JSON.stringify(value)
@@ -172,20 +173,41 @@ function serializeForInlineScript(value: unknown): string {
     .replace(/\u2029/g, '\\u2029');
 }
 
-function injectPreloadIntoHtml(baseHtml: string, data?: WorkspaceData): string {
-  const cleaned = baseHtml.replace(
-    /<script\s+id=["']ecu-v26-preload["'][^>]*>[\s\S]*?<\/script>\s*/gi,
-    ''
+/**
+ * Safely injects (or replaces) the preload data script inside `<head>` ONLY.
+ * CRITICAL: Never run `<script>` regexes across `<body>`, because the inlined
+ * `bundle.js` contains this very module's source code and a full-document
+ * `<script>...<\/script>` regex would truncate the second half of `bundle.js`.
+ */
+export function injectPreloadIntoHtml(baseHtml: string, data?: WorkspaceData): string {
+  const headCloseIdx = baseHtml.indexOf('</head>');
+  const openPreloadTag = '<' + 'script id="ecu-v26-preload">';
+  const closeScriptTag = '</' + 'script>';
+  const preloadRe = new RegExp(
+    '<' + 'script\\s+id=["\']ecu-v26-preload["\'][^>]*>[\\s\\S]*?' + closeScriptTag + '\\s*',
+    'gi'
   );
-  if (!data) return cleaned;
-  const scriptTag = `<script id="ecu-v26-preload">window.__ECU_V26_PRELOAD__=${serializeForInlineScript(
-    data
-  )};</script>\n`;
-  const headCloseIdx = cleaned.indexOf('</head>');
+  const proxyIframeRe = new RegExp(
+    '<' + 'script\\b[^>]*_aistudio[^>]*>[\\s\\S]*?' + closeScriptTag + '\\s*',
+    'gi'
+  );
+
+  const scriptTag = data
+    ? `${openPreloadTag}window.__ECU_V26_PRELOAD__=${serializeForInlineScript(
+        data
+      )};${closeScriptTag}\n`
+    : '';
+
   if (headCloseIdx !== -1) {
-    return `${cleaned.slice(0, headCloseIdx)}${scriptTag}${cleaned.slice(headCloseIdx)}`;
+    const cleanHead = baseHtml
+      .slice(0, headCloseIdx)
+      .replace(preloadRe, '')
+      .replace(proxyIframeRe, '');
+    const rest = baseHtml.slice(headCloseIdx);
+    return `${cleanHead}${scriptTag}${rest}`;
   }
-  return `${scriptTag}${cleaned}`;
+
+  return `${scriptTag}${baseHtml}`;
 }
 
 export async function downloadOfflineWorkbenchHtml(
@@ -205,13 +227,24 @@ export async function downloadOfflineWorkbenchHtml(
     if (rootEl) rootEl.innerHTML = '';
     const existingPreload = docClone.querySelector('#ecu-v26-preload');
     if (existingPreload) existingPreload.remove();
+    docClone.querySelectorAll('script[src*="_aistudio"]').forEach((el) => el.remove());
     baseHtml = `<!doctype html>\n${docClone.outerHTML}`;
   } else {
-    const resp = await fetch(OFFLINE_HTML_URL, { cache: 'no-store' });
-    if (!resp.ok) {
-      throw new Error(`离线安装包暂不可用（HTTP ${resp.status}）`);
+    // Prefer .txt template URL so preview reverse proxies serving text/html never inject _aistudio-iframe.js
+    let text = '';
+    const templateResp = await fetch(OFFLINE_HTML_TEMPLATE_URL, { cache: 'no-store' }).catch(
+      () => null
+    );
+    if (templateResp && templateResp.ok) {
+      text = await templateResp.text();
     }
-    const text = await resp.text();
+    if (!text.includes('id="root"')) {
+      const htmlResp = await fetch(OFFLINE_HTML_URL, { cache: 'no-store' });
+      if (!htmlResp.ok) {
+        throw new Error(`离线安装包暂不可用（HTTP ${htmlResp.status}）`);
+      }
+      text = await htmlResp.text();
+    }
     if (!text.includes('id="root"')) {
       throw new Error('离线安装包校验失败，请重试');
     }

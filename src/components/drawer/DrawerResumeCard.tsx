@@ -2,6 +2,7 @@ import React from 'react';
 import { Check } from 'lucide-react';
 import { useWorkspace } from '../../store/useWorkspaceStore';
 import type { WorkItem } from '../../types/schema';
+import { AutoResizeTextarea } from '../common/AutoResizeTextarea';
 
 interface DrawerResumeCardProps {
   item: WorkItem;
@@ -54,8 +55,8 @@ export function DrawerResumeCard({ item }: DrawerResumeCardProps) {
         <span className="block text-xs text-[var(--text-secondary)] mb-1">
           当前停在哪
         </span>
-        <input
-          type="text"
+        <AutoResizeTextarea
+          rows={1}
           value={item.resume.stoppedAt}
           onChange={(e) =>
             updateWorkItem(item.id, {
@@ -75,8 +76,8 @@ export function DrawerResumeCard({ item }: DrawerResumeCardProps) {
         <span className="block text-xs text-[var(--text-secondary)] mb-1">
           已排除方向
         </span>
-        <input
-          type="text"
+        <AutoResizeTextarea
+          rows={1}
           value={item.resume.ruledOut}
           onChange={(e) =>
             updateWorkItem(item.id, {
@@ -96,8 +97,8 @@ export function DrawerResumeCard({ item }: DrawerResumeCardProps) {
         <span className="block text-xs font-medium text-[var(--accent)] mb-1">
           切回第一步（下一步行动）
         </span>
-        <input
-          type="text"
+        <AutoResizeTextarea
+          rows={1}
           value={item.resume.firstStepBack}
           onChange={(e) =>
             updateWorkItem(item.id, {

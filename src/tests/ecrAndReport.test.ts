@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createDemoSeedData } from '../data/demoSeed';
-import { COLLAB_CONTACTS_SEED } from '../data/sceneGuidesSeed';
+import {
+  COLLAB_CONTACTS_SEED,
+  sanitizeLegacyContactPlaceholders,
+} from '../data/sceneGuidesSeed';
 import { calculateEcrImpact } from '../engines/ecrEngine';
 import { buildProjectOnePager } from '../engines/projectSummary';
 import {
@@ -10,7 +13,7 @@ import {
   getRangeForPreset,
 } from '../engines/reportGenerator';
 
-test('calculateEcrImpact computes mandatory docs and maps real contacts from Collab Map', () => {
+test('calculateEcrImpact computes mandatory docs and maps contacts without hardcoded fake names', () => {
   const impact = calculateEcrImpact('S5', ['T01', 'T04'], COLLAB_CONTACTS_SEED);
   assert.equal(impact.stage.code, 'S5');
   assert.ok(impact.mandatoryDocs.some((d) => d.name === 'BOM'));
@@ -18,8 +21,19 @@ test('calculateEcrImpact computes mandatory docs and maps real contacts from Col
 
   const emcPerson = impact.personnel.find((p) => p.role === 'EMC工程师');
   assert.ok(emcPerson);
-  assert.equal(emcPerson.contact?.primaryPerson, '李工（EMC）');
+  assert.equal(emcPerson.contact?.department, 'EMC 实验室');
+  assert.equal(emcPerson.contact?.primaryPerson, '');
   assert.equal(emcPerson.contact?.leadTimeDays, 5);
+
+  // Sanitizer strips legacy demo placeholder names while keeping user-entered names
+  const sanitized = sanitizeLegacyContactPlaceholders([
+    { ...COLLAB_CONTACTS_SEED[0], primaryPerson: '李工（EMC）', backupPerson: '陈工' },
+    { ...COLLAB_CONTACTS_SEED[1], primaryPerson: '真实同事A', backupPerson: '真实同事B' },
+  ]);
+  assert.equal(sanitized[0].primaryPerson, '');
+  assert.equal(sanitized[0].backupPerson, undefined);
+  assert.equal(sanitized[1].primaryPerson, '真实同事A');
+  assert.equal(sanitized[1].backupPerson, '真实同事B');
 });
 
 test('buildProjectOnePager aggregates Top 1, high risk, waiting items, and recent EDRs', () => {

@@ -68,7 +68,10 @@ export function DrawerContextAdvisor({ advice }: DrawerContextAdvisorProps) {
               <div className="font-medium text-[var(--text-primary)]">关联协作接口人</div>
               {advice.matchedContacts.map((c) => (
                 <div key={c.id} className="text-[var(--text-secondary)]">
-                  {c.department} · <span className="font-medium">{c.primaryPerson}</span>
+                  <span className="font-medium">{c.department}</span>
+                  {c.primaryPerson?.trim() && (
+                    <span> · {c.primaryPerson.trim()}</span>
+                  )}
                   <span className="text-[var(--text-muted)]">
                     {' '}
                     （提前 {c.leadTimeDays} 天 · 必备：{c.requiredMaterials.slice(0, 2).join('/')}）

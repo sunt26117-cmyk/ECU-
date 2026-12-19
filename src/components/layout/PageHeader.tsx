@@ -27,11 +27,11 @@ export function PageHeader({
   width = 'wide',
   className = '',
 }: PageHeaderProps) {
-  const maxWidthClass = width === 'narrow' ? 'max-w-[940px]' : 'max-w-[1040px]';
+  const maxWidthClass = width === 'narrow' ? 'max-w-[1440px]' : 'max-w-[1600px]';
 
   return (
     <header
-      className={`mx-auto w-full ${maxWidthClass} px-4 sm:px-7 pt-5 pb-3 ${className}`}
+      className={`mx-auto w-full ${maxWidthClass} px-4 sm:px-7 xl:px-10 pt-5 pb-3 ${className}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">

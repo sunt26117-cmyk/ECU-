@@ -156,21 +156,26 @@ export function DrawerMetadataSection({
                   value={item.waitingOn ?? ''}
                   onChange={(e) => {
                     const val = e.target.value;
-                    const exact = data.contacts.find((c) => c.primaryPerson === val);
+                    const exact = data.contacts.find(
+                      (c) => (c.primaryPerson.trim() || c.department) === val
+                    );
                     updateWorkItem(item.id, {
                       waitingOn: val || undefined,
                       waitingContactId: exact?.id,
                     });
                   }}
-                  placeholder="如：李工（EMC）"
+                  placeholder="如：EMC 实验室 / 采购 / 软件负责人"
                   className="workbench-field-inline w-full py-1 text-xs"
                 />
                 <datalist id="collab-contacts-list">
-                  {data.contacts.map((c) => (
-                    <option key={c.id} value={c.primaryPerson}>
-                      {c.department} · {c.scene}
-                    </option>
-                  ))}
+                  {data.contacts.map((c) => {
+                    const optionVal = c.primaryPerson.trim() || c.department;
+                    return (
+                      <option key={c.id} value={optionVal}>
+                        {c.department} · {c.scene}
+                      </option>
+                    );
+                  })}
                 </datalist>
               </label>
 
