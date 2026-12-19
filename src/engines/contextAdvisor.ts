@@ -307,6 +307,7 @@ export function evaluateItemAlerts(
 }
 
 export interface MilestoneWarning {
+  stageId: string;
   project: string;
   milestoneName: string;
   milestoneDate: string;
@@ -348,6 +349,7 @@ export function computeMilestoneWarnings(
           milestoneName: ms.name,
           milestoneDate: ms.date,
           daysLeft,
+          stageId: ms.vmodelStageId,
           stageName: stageDef?.name ?? ms.vmodelStageId,
           doneCount,
           totalCount: items.length,
@@ -357,5 +359,5 @@ export function computeMilestoneWarnings(
   }
 
   warnings.sort((a, b) => a.daysLeft - b.daysLeft);
-  return warnings.slice(0, 2);
+  return warnings;
 }

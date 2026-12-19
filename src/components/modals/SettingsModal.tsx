@@ -170,7 +170,7 @@ export function SettingsModal() {
         const perm = await Notification.requestPermission().catch(() => 'denied');
         if (perm !== 'granted') {
           showNotice(
-            '浏览器未授予桌面通知权限，强提醒仍会通过页面弹窗和声音提示。',
+            '浏览器未授予桌面通知权限，强提醒仍会通过紧急行动条和声音提示。',
             'warning'
           );
           return;
@@ -371,7 +371,7 @@ export function SettingsModal() {
               <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
               <span>
                 <strong>纯前端离线提醒运行边界说明：</strong>
-                本工具 100% 本地离线运行，需保持页面打开才能在运行期准时弹窗。页面关闭或电脑休眠期间无法后台推送；切回或重新打开页面时会自动补偿汇总离开期间的到期提醒。如需手机端离线强提醒，请切换到「备份与导入导出」导出 .ics 日历。
+                本工具 100% 本地离线运行，需保持页面打开才能在运行期准时提醒。页面关闭或电脑休眠期间无法后台推送；切回或重新打开页面时会自动补偿汇总离开期间的到期提醒。如需手机端离线强提醒，请切换到「备份与导入导出」导出 .ics 日历。
               </span>
             </div>
           </section>
@@ -566,7 +566,7 @@ export function SettingsModal() {
             <section className="rounded-lg border border-[var(--accent)]/25 bg-[var(--bg-active)]/50 p-4 space-y-2.5">
               <div>
                 <h3 className="t-section">
-                  下载本软件离线单文件（V28 HTML）
+                  下载本软件离线单文件（V29 HTML）
                 </h3>
                 <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
                   下载后用 Chrome 或 Edge 打开，即可在电脑上离线使用。可通过下方的 JSON 备份迁移数据。
@@ -642,7 +642,7 @@ export function SettingsModal() {
                 className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-control)] px-3.5 py-2 text-[var(--text-primary)] hover:bg-[var(--bg-hover)] whitespace-nowrap"
               >
                 <Upload className="h-3.5 w-3.5" />
-                导入 V12–V28 JSON 备份
+                导入 V12–V29 JSON 备份
               </button>
             </div>
 

@@ -1,3 +1,4 @@
+import { useGateNavigation } from '../../navigation/GateNavigation';
 import { computeVModelStageStats } from '../../engines/workspaceConfigEngine';
 import React, { useMemo, useState } from 'react';
 import { Plus, Settings2 } from 'lucide-react';
@@ -79,11 +80,26 @@ export function ProjectView() {
     'req';
   const setSelectedVmStageId = (id: string) =>
     setStageByProject((prev) => ({ ...prev, [activeProj.id]: id }));
+  const { pending, consume } = useGateNavigation();
+  React.useLayoutEffect(() => {
+    if (!pending || pending.projectName !== activeProj?.name) return;
+    if (!vmodelStages.some(stage => stage.id === pending.stageId)) {
+      showNotice('该节点对应的阶段已移除，请检查项目配置。');
+      consume(pending);
+      return;
+    }
+    setConfigOpen(false);
+    setNewProjOpen(false);
+    setSubTab('vmodel');
+    setStageByProject(prev => ({ ...prev, [activeProj.id]: pending.stageId }));
+  }, [pending, activeProj, vmodelStages, consume, showNotice]);
+
   React.useEffect(() => {
+    if (pending) return;
     if (activeProj && stageByProject[activeProj.id] !== selectedVmStageId) {
       setStageByProject((prev) => ({ ...prev, [activeProj.id]: selectedVmStageId }));
     }
-  }, [activeProj, stageByProject, selectedVmStageId]);
+  }, [activeProj, stageByProject, selectedVmStageId, pending]);
 
   const todayStr = todayDate || formatDateISO(new Date());
   const onePager = useMemo(

@@ -189,8 +189,8 @@ interface WorkspaceContextValue {
   // Reminders
   firedReminders: FiredReminderEntry[];
   missedWhileAwayCount: number;
-  reminderModalDismissed: boolean;
-  setReminderModalDismissed: (v: boolean) => void;
+  reminderCenterOpen: boolean;
+  setReminderCenterOpen: (v: boolean) => void;
   addReminder: (
     itemId: string,
     triggerAt: string,
@@ -432,7 +432,10 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   );
   const [firedReminders, setFiredReminders] = useState<FiredReminderEntry[]>([]);
   const [missedWhileAwayCount, setMissedWhileAwayCount] = useState(0);
-  const [reminderModalDismissed, setReminderModalDismissed] = useState(false);
+  const missedKeys = useRef(new Set<string>());
+  const [hydrated, setHydrated] = useState(false);
+  const [roleKnown, setRoleKnown] = useState(false);
+  const [reminderCenterOpen, setReminderCenterOpen] = useState(false);
   const [completionPrompt, setCompletionPrompt] = useState<CompletionPromptState | null>(
     null
   );
@@ -544,6 +547,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       .then((idbData) => {
         if (!active) return;
         hydratedRef.current = true;
+        setHydrated(true);
         const queued = pendingHydrationUpdatersRef.current.splice(0);
 
         if (idbData) {
@@ -568,7 +572,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         }
       })
       .catch(() => {
+        if (!active) return;
         hydratedRef.current = true;
+        setHydrated(true);
       });
 
     return () => {
@@ -580,6 +586,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const controller = createTabLockController({
       onRoleChange: (isWriter, reason) => {
+        isReadOnlyRef.current = !isWriter;
+        setRoleKnown(true);
         setIsReadOnlyTab(!isWriter);
         setReadOnlyReason(isWriter ? null : reason ?? '检测到已在另一标签页打开，当前处于只读保护模式');
         if (isWriter) {
@@ -717,76 +725,80 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       const res = scanDueReminders(dataRef.current.workItems, nowMs);
       setFiredReminders(res.allFired);
 
+      // Keep missed counts tied to live reminders, including across repeated focus events.
+      const key = (f: FiredReminderEntry) => JSON.stringify([f.workItemId, f.reminder.id, f.reminder.triggerAt]);
       if (isWakeOrBoot) {
-        const missed = detectMissedWhileAway(res.allFired, prevActiveIso, nowMs);
-        if (missed.length > 0) {
-          setMissedWhileAwayCount(missed.length);
-          const hasPopup = missed.some(
-            (f) => f.reminder.level === 'important' || f.reminder.level === 'urgent'
-          );
-          if (hasPopup) setReminderModalDismissed(false);
+        for (const entry of detectMissedWhileAway(res.allFired, prevActiveIso, nowMs)) {
+          missedKeys.current.add(key(entry));
         }
-        writeLastActiveAt(new Date(nowMs).toISOString());
+        if (!isReadOnlyRef.current) writeLastActiveAt(new Date(nowMs).toISOString());
       }
+      missedKeys.current = new Set(res.allFired.map(key).filter(k => missedKeys.current.has(k)));
+      setMissedWhileAwayCount(missedKeys.current.size);
 
-      if (res.newlyFired.length > 0) {
-        if (!isReadOnlyRef.current) {
-          commitData((prev) => ({ ...prev, workItems: res.workItems }), true);
-        }
-        const hasPopup = res.newlyFired.some(
-          (f) => f.reminder.level === 'important' || f.reminder.level === 'urgent'
-        );
-        if (hasPopup) {
-          setReminderModalDismissed(false);
-          const hasUrgent = res.newlyFired.some((f) => f.reminder.level === 'urgent');
-          if (dataRef.current.settings.soundEnabled) {
-            playOfflineAlertChime(hasUrgent);
-          }
-          if (
-            hasUrgent &&
-            dataRef.current.settings.browserNotificationsEnabled &&
-            typeof Notification !== 'undefined' &&
-            Notification.permission === 'granted'
-          ) {
-            const first = res.newlyFired[0];
-            try {
-              new Notification(`强提醒：${first.workItemTitle}`, {
-                body: first.reminder.note || `${first.workItemProject} 到点提醒`,
-              });
-            } catch {
-              // ignore notification error
-            }
-          }
+      // A secondary tab may preview due items, but only the writer emits alerts.
+      if (!res.newlyFired.length || isReadOnlyRef.current) return;
+      commitData((prev) => {
+        const next = scanDueReminders(prev.workItems, nowMs);
+        return next.workItems === prev.workItems ? prev : { ...prev, workItems: next.workItems };
+      }, true);
+      const urgent = res.newlyFired.filter(f => f.reminder.level === 'urgent');
+      const settings = dataRef.current.settings;
+      if (settings.soundEnabled && res.newlyFired.some(f => f.reminder.level !== 'normal')) {
+        playOfflineAlertChime(urgent.length > 0);
+      }
+      if (urgent.length && settings.browserNotificationsEnabled &&
+          typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        const first = urgent[0];
+        try {
+          const notification = new Notification(`强提醒：${first.workItemTitle}`, {
+            body: urgent.length > 1 ? `共 ${urgent.length} 条强提醒到期` :
+              first.reminder.note || `${first.workItemProject} 到点提醒`,
+            tag: 'ecu-urgent-reminders',
+          });
+          notification.onclick = () => {
+            window.focus();
+            setReminderCenterOpen(true);
+            notification.close();
+          };
+        } catch {
+          // The in-app bar remains available without system notifications.
         }
       }
     },
     [commitData]
   );
 
+  // Never transition reminders before both storage and the write lock are ready.
+  const scanReady = hydrated && roleKnown;
   useEffect(() => {
-    runReminderScan(true);
-    const interval = setInterval(() => runReminderScan(false), 10000);
+    if (!scanReady) return;
+    const interval = setInterval(() => runReminderScan(), 10000);
     const onWake = () => {
-      if (document.visibilityState === 'visible') {
-        runReminderScan(true);
-      }
+      if (document.visibilityState === 'visible') runReminderScan(true);
     };
-    const onFocus = () => runReminderScan(true);
     document.addEventListener('visibilitychange', onWake);
-    window.addEventListener('focus', onFocus);
+    window.addEventListener('focus', onWake);
     return () => {
       clearInterval(interval);
       document.removeEventListener('visibilitychange', onWake);
-      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('focus', onWake);
     };
-  }, [runReminderScan]);
+  }, [runReminderScan, scanReady]);
+
+  const scannedOnce = useRef(false);
+  useEffect(() => {
+    if (!scanReady) return;
+    runReminderScan(!scannedOnce.current);
+    scannedOnce.current = true;
+  }, [data.workItems, isReadOnlyTab, runReminderScan, scanReady]);
 
   // Title blink for active fired urgent reminders
   useEffect(() => {
     const urgentCount = firedReminders.filter(
       (f) => f.reminder.level === 'urgent'
     ).length;
-    const baseTitle = 'ECU 硬件工程工作台 V28';
+    const baseTitle = 'ECU 硬件工程工作台 V29';
     if (urgentCount === 0) {
       document.title = baseTitle;
       return;
@@ -807,7 +819,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   // Global keyboard shortcuts: Ctrl+K / Cmd+K, Shift+/ (?) Help, and Esc layered closing
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.isComposing || e.keyCode === 229 || e.defaultPrevented) return;
+      if (reminderCenterOpen || e.isComposing || e.keyCode === 229 || e.defaultPrevented) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setCommandPaletteOpen((v) => !v);
@@ -850,6 +862,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
+    reminderCenterOpen,
     previewAttachment,
     shortcutHelpOpen,
     commandPaletteOpen,
@@ -1531,9 +1544,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         }),
         true
       );
-      setTimeout(() => runReminderScan(false), 50);
     },
-    [commitData, runReminderScan]
+    [commitData]
   );
 
   const acknowledgeReminder = useCallback(
@@ -1549,9 +1561,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         }),
         true
       );
-      setTimeout(() => runReminderScan(false), 30);
     },
-    [commitData, runReminderScan]
+    [commitData]
   );
 
   const snoozeReminder = useCallback(
@@ -1567,9 +1578,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         }),
         true
       );
-      setTimeout(() => runReminderScan(false), 30);
     },
-    [commitData, runReminderScan]
+    [commitData]
   );
 
   const cancelReminder = useCallback(
@@ -1583,9 +1593,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         }),
         true
       );
-      setTimeout(() => runReminderScan(false), 30);
     },
-    [commitData, runReminderScan]
+    [commitData]
   );
 
   // Projects & V-Model
@@ -2749,8 +2758,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       applyCsvImport,
       firedReminders,
       missedWhileAwayCount,
-      reminderModalDismissed,
-      setReminderModalDismissed,
+      reminderCenterOpen,
+      setReminderCenterOpen,
       addReminder,
       acknowledgeReminder,
       snoozeReminder,
@@ -2850,7 +2859,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       applyCsvImport,
       firedReminders,
       missedWhileAwayCount,
-      reminderModalDismissed,
+      reminderCenterOpen,
       addReminder,
       acknowledgeReminder,
       snoozeReminder,

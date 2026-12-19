@@ -25,8 +25,7 @@ export function DrawerContextAdvisor({ advice }: DrawerContextAdvisorProps) {
         <span className="font-medium text-[var(--text-secondary)]">相关工程提示</span>
         <span className="flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
           <span>
-            {advice.checkItems.length} 项检查 · {advice.matchedContacts.length} 个协作角色 ·{' '}
-            {advice.similarCases.length} 条历史经验
+            {advisorExpanded ? `${advice.checkItems.length} 项检查 · ${advice.matchedContacts.length} 个协作角色 · ${advice.similarCases.length} 条历史经验` : `命中 ${advice.totalHits} 条`}
           </span>
           {advisorExpanded ? (
             <ChevronDown className="h-3.5 w-3.5" />

@@ -1,7 +1,9 @@
-import React, { useEffect, useState } from 'react';
-import { Download, FileText, Maximize2 } from 'lucide-react';
-import { getFileRecord, type StoredFileRecord } from '../../storage/idbFiles';
+import { useMemo, useState } from 'react';
+import { ChevronLeft, ChevronRight, Download, FileText, Maximize2 } from 'lucide-react';
+import { useWorkspace } from '../../store/useWorkspaceStore';
 import type { AttachmentMeta } from '../../types/schema';
+import { ImageViewer } from './preview/ImageViewer';
+import { isImage, useOfflineFile } from './preview/useOfflineFile';
 
 interface OfflineFilePreviewPaneProps {
   attachment: AttachmentMeta | null;
@@ -12,165 +14,90 @@ interface OfflineFilePreviewPaneProps {
 
 export function OfflineFilePreviewPane({
   attachment,
-  compact = false,
-  onExpandFullscreen,
   emptyHint = '点击左侧参考文档即可在此离线预览 PDF、波形截图或文本说明。',
+  ...props
 }: OfflineFilePreviewPaneProps) {
-  const [record, setRecord] = useState<StoredFileRecord | null>(null);
-  const [pairedPdfRecord, setPairedPdfRecord] = useState<StoredFileRecord | null>(null);
-  const [textContent, setTextContent] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  if (!attachment) return (
+    <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-xs text-[var(--text-muted)]">
+      <FileText size={32} /><p>{emptyHint}</p>
+    </div>
+  );
+  return <Gallery key={attachment.id} attachment={attachment} {...props} />;
+}
 
-  useEffect(() => {
-    if (!attachment) {
-      setRecord(null);
-      setPairedPdfRecord(null);
-      setTextContent(null);
-      setLoading(false);
-      return;
-    }
+const button = 'inline-flex h-7 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-[var(--border-control)] bg-[var(--bg-surface)] px-2 hover:bg-[var(--bg-hover)]';
 
-    let active = true;
-    setLoading(true);
-    setRecord(null);
-    setPairedPdfRecord(null);
-    setTextContent(null);
-
-    const load = async () => {
-      try {
-        const rec = await getFileRecord(attachment.id);
-        if (!active) return;
-        setRecord(rec);
-        if (attachment.pairedPdfId) {
-          const pdfRec = await getFileRecord(attachment.pairedPdfId);
-          if (active) setPairedPdfRecord(pdfRec);
-        }
-        if (
-          rec?.dataUrl &&
-          (attachment.type.startsWith('text/') ||
-            /\.(txt|md|csv|json|log)$/i.test(attachment.name))
-        ) {
-          const base64 = rec.dataUrl.split(',')[1];
-          if (base64) {
-            const binary = atob(base64);
-            const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
-            const decoded = new TextDecoder('utf-8').decode(bytes);
-            if (active) setTextContent(decoded);
-          }
-        }
-      } finally {
-        if (active) setLoading(false);
+function Gallery({ attachment, ...props }: OfflineFilePreviewPaneProps & { attachment: AttachmentMeta }) {
+  const { data } = useWorkspace();
+  const [selected, setSelected] = useState(attachment.id);
+  const { group, images } = useMemo(() => {
+    const groups = [
+      ...data.workItems.map(item => item.attachments),
+      ...data.decisions.map(item => item.attachments),
+      ...data.sceneGuides.map(guide => guide.docs),
+      ...(data.guideRuns ?? []).map(run => run.snapshot.docs),
+    ];
+    const group = groups.find(files => files?.some(file => file.id === attachment.id)) ?? [attachment];
+    const images = new Map<string, AttachmentMeta>();
+    for (const files of [group, ...groups]) {
+      for (const file of files ?? []) {
+        if (isImage(file) && !images.has(file.id)) images.set(file.id, file);
       }
-    };
-    load();
-    return () => {
-      active = false;
-    };
-  }, [attachment]);
-
-  if (!attachment) {
-    return (
-      <div className="flex h-full min-h-[260px] flex-col items-center justify-center p-6 text-center text-xs text-[var(--text-muted)] space-y-2">
-        <FileText className="h-8 w-8 opacity-45" />
-        <p className="max-w-[240px] leading-relaxed">{emptyHint}</p>
-      </div>
-    );
-  }
-
-  const isImage =
-    attachment.type.startsWith('image/') ||
-    /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(attachment.name);
-  const isPdf =
-    attachment.type === 'application/pdf' || /\.pdf$/i.test(attachment.name);
-  const activePdfUrl = isPdf ? record?.dataUrl : pairedPdfRecord?.dataUrl;
-
-  const handleDownload = () => {
-    if (!record?.dataUrl) return;
-    const a = document.createElement('a');
-    a.href = record.dataUrl;
-    a.download = attachment.name;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-  };
-
+    }
+    return { group, images: [...images.values()] };
+  }, [data, attachment]);
+  const siblings = isImage(attachment) ? group.filter(isImage) : group;
+  const file = siblings.find(item => item.id === selected) ?? attachment;
+  const index = siblings.indexOf(file);
   return (
-    <div className="flex h-full flex-col overflow-hidden">
-      <div
-        className={`flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] shrink-0 ${
-          compact ? 'px-3 py-2' : 'px-4 py-2.5'
-        }`}
-      >
-        <div className="min-w-0">
-          <div className="truncate text-xs font-semibold text-[var(--text-primary)]">
-            {attachment.name}
-          </div>
-          <div className="text-xs text-[var(--text-muted)] font-mono-num truncate">
-            {(attachment.size / 1024).toFixed(1)} KB
-            {attachment.pairedPdfName ? ` · 配套 PDF：${attachment.pairedPdfName}` : ' · 离线本地预览'}
-          </div>
-        </div>
-        <div className="flex items-center gap-1.5 shrink-0">
-          {record?.dataUrl && (
-            <button
-              type="button"
-              onClick={handleDownload}
-              className="inline-flex items-center gap-1 rounded-md border border-[var(--border-control)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)] whitespace-nowrap"
-            >
-              <Download className="h-3.5 w-3.5" />
-              下载原件
-            </button>
-          )}
-          {onExpandFullscreen && (
-            <button
-              type="button"
-              onClick={() => onExpandFullscreen(attachment)}
-              aria-label="全屏预览文档"
-              title="放大全屏预览"
-              className="inline-flex items-center gap-1 rounded-md border border-[var(--border-control)] bg-[var(--bg-surface)] px-2 py-1 text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] whitespace-nowrap"
-            >
-              <Maximize2 className="h-3.5 w-3.5" />
-              全屏
-            </button>
-          )}
-        </div>
-      </div>
-
-      <div className="flex-1 overflow-auto bg-[var(--bg-canvas)] p-3 flex items-center justify-center min-h-[240px]">
-        {loading ? (
-          <p className="text-xs text-[var(--text-muted)]">正在从本地 IndexedDB 读取…</p>
-        ) : !record && !pairedPdfRecord ? (
-          <div className="text-center max-w-xs space-y-1.5">
-            <FileText className="mx-auto h-8 w-8 text-[var(--text-muted)]" />
-            <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-              本地 IndexedDB 中未找到该文件内容（可能仅导入了索引或尚未上传原件）。
-            </p>
-          </div>
-        ) : isImage && record?.dataUrl ? (
-          <img
-            src={record.dataUrl}
-            alt={attachment.name}
-            className="max-h-full max-w-full rounded-lg object-contain"
-          />
-        ) : activePdfUrl ? (
-          <iframe
-            title={attachment.name}
-            src={activePdfUrl}
-            className="h-full min-h-[340px] w-full rounded-lg border border-[var(--border-hairline)] bg-white"
-          />
-        ) : textContent !== null ? (
-          <pre className="h-full w-full overflow-auto rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5 text-xs font-mono leading-relaxed text-[var(--text-primary)] whitespace-pre-wrap">
-            {textContent}
-          </pre>
-        ) : (
-          <div className="text-center max-w-xs space-y-2">
-            <FileText className="mx-auto h-8 w-8 text-[var(--text-muted)]" />
-            <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-              该格式不支持浏览器直接渲染；可点击「下载原件」用本地软件打开，或在中间栏为该文件「绑定配套 PDF」实现离线直览。
-            </p>
+    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-[var(--bg-canvas)] text-xs text-[var(--text-primary)]">
+      <FileContent key={file.id} file={file} {...props}
+        alternatives={images.filter(item => item.id !== file.id)}
+        navigation={siblings.length > 1 && (
+          <div className="flex items-center gap-1.5">
+            <button type="button" className={button} aria-label="上一个附件" onClick={() => setSelected(siblings[(index + siblings.length - 1) % siblings.length].id)}><ChevronLeft size={14} /></button>
+            <span className="tabular-nums">{index + 1} / {siblings.length}</span>
+            <button type="button" className={button} aria-label="下一个附件" onClick={() => setSelected(siblings[(index + 1) % siblings.length].id)}><ChevronRight size={14} /></button>
           </div>
         )}
-      </div>
+      />
     </div>
+  );
+}
+
+function FileContent({ file, alternatives, navigation, compact, onExpandFullscreen }: {
+  file: AttachmentMeta;
+  alternatives: AttachmentMeta[];
+  navigation: React.ReactNode;
+} & Pick<OfflineFilePreviewPaneProps, 'compact' | 'onExpandFullscreen'>) {
+  const preview = useOfflineFile(file);
+  return (
+    <>
+      <div className={`flex shrink-0 flex-wrap items-center gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] ${compact ? 'px-3 py-2' : 'px-5 py-2.5'}`}>
+        <div className="min-w-0 flex-[1_1_140px]" title={file.name}>
+          <div className="truncate font-semibold">{file.name}</div>
+          <div className="truncate text-[var(--text-muted)]">
+            {file.size >= 1048576 ? (file.size / 1048576).toFixed(1) + ' MB' : (file.size / 1024).toFixed(1) + ' KB'}
+            {file.pairedPdfName ? ` · 配套 PDF：${file.pairedPdfName}` : ' · 离线本地预览'}
+          </div>
+        </div>
+        {navigation}
+        {preview?.original && <a className={button} href={preview.original} download={file.name}><Download size={14} />下载原件</a>}
+        {preview?.pdf && file.pairedPdfId && <a className={button} href={preview.pdf} download={file.pairedPdfName || '配套.pdf'}>下载配套 PDF</a>}
+        {onExpandFullscreen && (
+          <button type="button" className={button} aria-label="全屏预览文档" onClick={() => onExpandFullscreen(file)}>
+            <Maximize2 size={14} />全屏
+          </button>
+        )}
+      </div>
+      {preview?.warning && <p role="status" className="p-2 text-center">{preview.warning}</p>}
+      {!preview ? <p className="m-auto">正在从本地 IndexedDB 读取…</p>
+        : preview.image ? <ImageViewer file={file} source={preview.image} alternatives={alternatives} />
+        : preview.pdf ? <iframe title={file.name} src={preview.pdf} className="min-h-0 w-full flex-1 bg-white" />
+        : preview.text !== undefined ? <pre className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-all p-4 font-mono leading-relaxed">{preview.text}</pre>
+        : <p className="m-auto max-w-xs p-4 text-center leading-relaxed text-[var(--text-secondary)]">
+          {preview.original ? '可下载原件用本地软件打开，或绑定配套 PDF 进行离线预览。' : '本地 IndexedDB 中未找到文件内容，请导入含附件的备份或重新上传原件。'}
+        </p>}
+    </>
   );
 }

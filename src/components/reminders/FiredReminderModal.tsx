@@ -7,12 +7,40 @@ import {
 import { useWorkspace } from '../../store/useWorkspaceStore';
 import { Dialog } from '../common/Dialog';
 
+export function UrgentReminderBar() {
+  const { firedReminders, setReminderCenterOpen, reminderCenterOpen } = useWorkspace();
+  const urgent = firedReminders.filter(f => f.reminder.level === 'urgent');
+  if (!urgent.length || reminderCenterOpen) return null;
+  const first = urgent[0];
+
+  return (
+    <div role="alert" className="flex shrink-0 items-center gap-2 border-b border-[var(--sem-red)]/30 bg-[var(--sem-red-soft)] px-4 py-2 text-sm text-[var(--sem-red-text)]">
+      <BellRing className="h-4 w-4 shrink-0" />
+      <strong className="shrink-0">{urgent.length} 条强提醒到期</strong>
+      <span className="truncate">{first.workItemProject} · {first.workItemTitle}</span>
+      <button
+        type="button"
+        onClick={() => setReminderCenterOpen(true)}
+        aria-haspopup="dialog"
+        className="ml-auto shrink-0 rounded-md bg-[var(--sem-red-solid)] px-3 py-1 text-xs font-medium text-[var(--on-accent)]"
+      >
+        去处置
+      </button>
+    </div>
+  );
+}
+
 export function FiredReminderModal() {
+  const { reminderCenterOpen } = useWorkspace();
+  return reminderCenterOpen ? <ReminderCenter /> : null;
+}
+
+function ReminderCenter() {
   const {
     firedReminders,
     missedWhileAwayCount,
-    reminderModalDismissed,
-    setReminderModalDismissed,
+    isReadOnlyTab,
+    setReminderCenterOpen,
     acknowledgeReminder,
     snoozeReminder,
     cancelReminder,
@@ -31,17 +59,9 @@ export function FiredReminderModal() {
   const [replyOpenId, setReplyOpenId] = useState<string | null>(null);
   const [replyText, setReplyText] = useState('');
 
-  const popupItems = firedReminders.filter(
-    (f) => f.reminder.level === 'urgent' || f.reminder.level === 'important'
-  );
+  const hasUrgent = firedReminders.some((f) => f.reminder.level === 'urgent');
 
-  if (reminderModalDismissed || (popupItems.length === 0 && !followUpOffer)) {
-    return null;
-  }
-
-  const hasUrgent = popupItems.some((f) => f.reminder.level === 'urgent');
-
-  const handleAcknowledge = (entry: (typeof popupItems)[number]) => {
+  const handleAcknowledge = (entry: (typeof firedReminders)[number]) => {
     const isDaily = entry.reminder.repeat === 'daily_until_done';
     if (!isDaily && (entry.waitingOn || entry.hasCommitment)) {
       acknowledgeReminder(entry.workItemId, entry.reminder.id);
@@ -58,7 +78,7 @@ export function FiredReminderModal() {
     }
   };
 
-  const handleSaveQuickReply = (entry: (typeof popupItems)[number]) => {
+  const handleSaveQuickReply = (entry: (typeof firedReminders)[number]) => {
     const clean = replyText.trim();
     if (!clean) return;
     addWorkItemLog(entry.workItemId, `[提醒跟进回复] ${clean}`);
@@ -80,30 +100,24 @@ export function FiredReminderModal() {
 
   const handleSnoozeAll15 = () => {
     const nextAt = computeSnoozeTime('15m');
-    for (const entry of popupItems) {
+    for (const entry of firedReminders) {
       snoozeReminder(entry.workItemId, entry.reminder.id, nextAt);
     }
-    showNotice(`已将 ${popupItems.length} 条提醒统一延后 15 分钟`);
+    showNotice(`已将 ${firedReminders.length} 条提醒统一延后 15 分钟`);
   };
 
-  const titleText =
-    missedWhileAwayCount > 0
-      ? `离开期间有 ${popupItems.length} 条提醒到期（待处置）`
-      : hasUrgent
-      ? '强提醒到期（待处置）'
-      : '定时提醒到期';
-
-  const handleDismiss = () => {
-    setFollowUpOffer(null);
-    setReminderModalDismissed(true);
-  };
+  const subtitle = [
+    missedWhileAwayCount > 0 && `离开期间有 ${missedWhileAwayCount} 条提醒到期。`,
+    isReadOnlyTab ? '当前窗口只读，请接管编辑权后再处理。' : '处理提醒不会完成所属事项。',
+  ].filter(Boolean).join(' ');
+  const handleDismiss = () => setReminderCenterOpen(false);
 
   return (
     <Dialog
       open={true}
       onClose={handleDismiss}
-      title={titleText}
-      subtitle="处置提醒不会自动完成所属工作项；可点右上角「稍后处理」暂时收起。"
+      title={`提醒中心 · ${firedReminders.length} 条待处理`}
+      subtitle={subtitle}
       size="md"
       dismissOnScrim={false}
       panelClassName={hasUrgent ? 'border-t-2 border-t-[var(--sem-red)]' : ''}
@@ -115,12 +129,14 @@ export function FiredReminderModal() {
           }`}
         />
       }
-      closeLabel="稍后处理并暂时收起提醒弹窗"
-      closeText="稍后处理"
+      closeLabel="关闭提醒中心"
+      closeText={firedReminders.length ? '稍后处理' : '关闭'}
     >
       <div className="overflow-y-auto p-5">
-          {/* Inline follow-up chaining offer */}
-          {followUpOffer && (
+          {!firedReminders.length && !followUpOffer && (
+            <p role="status" className="py-5 text-center text-sm text-[var(--text-muted)]">暂无待处理的提醒</p>
+          )}
+          {followUpOffer && !isReadOnlyTab && (
             <div className="mb-3 rounded-lg bg-[var(--sem-amber-soft)] p-3 text-xs text-[var(--text-primary)]">
               <p className="font-medium mb-2">
                 已处理「{followUpOffer.title}」本次提醒，是否顺手设下一次跟进？
@@ -152,13 +168,14 @@ export function FiredReminderModal() {
           )}
 
           <div className="max-h-80 space-y-3 overflow-y-auto">
-            {popupItems.map((entry) => {
+            {firedReminders.map((entry) => {
               const isUrgent = entry.reminder.level === 'urgent';
               const isDaily = entry.reminder.repeat === 'daily_until_done';
-              const replyOpen = replyOpenId === entry.reminder.id;
+              const entryKey = JSON.stringify([entry.workItemId, entry.reminder.id]);
+              const replyOpen = replyOpenId === entryKey;
               return (
                 <div
-                  key={entry.reminder.id}
+                  key={entryKey}
                   className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3.5"
                 >
                   <div className="flex items-start justify-between gap-2 mb-1.5">
@@ -180,22 +197,24 @@ export function FiredReminderModal() {
                       className={`shrink-0 rounded px-2 py-0.5 text-xs font-mono-num font-semibold ${
                         isUrgent
                           ? 'bg-[var(--sem-red-solid)] text-[var(--on-accent)]'
-                          : 'bg-[var(--sem-amber-soft)] text-[var(--sem-amber-text)]'
+                          : entry.reminder.level === 'important'
+                          ? 'bg-[var(--sem-amber-soft)] text-[var(--sem-amber-text)]'
+                          : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)]'
                       }`}
                     >
-                      {formatReminderClock(entry.reminder.triggerAt)}
+                      {isUrgent ? '强提醒' : entry.reminder.level === 'important' ? '重要' : '普通'} · {formatReminderClock(entry.reminder.triggerAt)}
                     </span>
                   </div>
 
                   {/* Quick reply log input */}
-                  {replyOpen && (
+                  {replyOpen && !isReadOnlyTab && (
                     <div className="mt-2 flex items-center gap-1.5">
                       <input
                         type="text"
                         value={replyText}
                         onChange={(e) => setReplyText(e.target.value)}
                         onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
+                          if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
                             e.preventDefault();
                             handleSaveQuickReply(entry);
                           }
@@ -214,6 +233,7 @@ export function FiredReminderModal() {
                   )}
 
                   <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
+                    {!isReadOnlyTab && <>
                     <button
                       type="button"
                       onClick={() => handleAcknowledge(entry)}
@@ -267,9 +287,10 @@ export function FiredReminderModal() {
                     </button>
                     <button
                       type="button"
-                      onClick={() =>
-                        setReplyOpenId(replyOpen ? null : entry.reminder.id)
-                      }
+                      onClick={() => {
+                        setReplyText('');
+                        setReplyOpenId(replyOpen ? null : entryKey);
+                      }}
                       className="inline-flex items-center gap-1 rounded-md border border-[var(--border-control)] bg-[var(--bg-surface)] px-2 py-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] whitespace-nowrap"
                     >
                       <MessageSquarePlus className="h-3 w-3" />
@@ -277,24 +298,25 @@ export function FiredReminderModal() {
                     </button>
                     <button
                       type="button"
+                      onClick={() =>
+                        cancelReminder(entry.workItemId, entry.reminder.id)
+                      }
+                      className="px-1.5 py-1 text-[var(--text-muted)] hover:text-[var(--sem-red-text)] whitespace-nowrap"
+                    >
+                      {isDaily ? '停止催办' : '取消'}
+                    </button>
+                    </>}
+                    <button
+                      type="button"
                       onClick={() => {
                         setActiveTab('today');
                         selectItem(entry.workItemId);
-                        setReminderModalDismissed(true);
+                        handleDismiss();
                       }}
                       className="inline-flex items-center gap-1 rounded-md border border-[var(--border-control)] bg-[var(--bg-surface)] px-2 py-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] whitespace-nowrap"
                     >
                       <ExternalLink className="h-3 w-3" />
                       打开
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        cancelReminder(entry.workItemId, entry.reminder.id)
-                      }
-                      className="ml-auto px-1.5 py-1 text-[var(--text-muted)] hover:text-[var(--sem-red-text)] whitespace-nowrap"
-                    >
-                      {isDaily ? '停止催办' : '取消'}
                     </button>
                   </div>
                 </div>
@@ -302,7 +324,7 @@ export function FiredReminderModal() {
             })}
           </div>
 
-          {popupItems.length > 1 && (
+          {!isReadOnlyTab && firedReminders.length > 1 && (
             <div className="mt-4 flex justify-end border-t border-[var(--border-hairline)] pt-3">
               <button
                 type="button"

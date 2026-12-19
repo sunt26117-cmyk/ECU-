@@ -256,7 +256,7 @@ export function VModelSvgDiagram({
                   x={midX}
                   y={midY + 4}
                   textAnchor="middle"
-                  className="text-[11.5px]"
+                  className="text-xs"
                   fill={isHighlighted ? 'var(--accent)' : 'var(--text-muted)'}
                 >
                   {link.label}
@@ -377,7 +377,7 @@ export function VModelSvgDiagram({
                     x={0}
                     y={3.5}
                     textAnchor="middle"
-                    className="font-mono-num text-[9.5px] font-semibold"
+                    className="font-mono-num text-xs font-semibold"
                     fill="var(--text-primary)"
                   >
                     {stats.percent}%
@@ -388,7 +388,7 @@ export function VModelSvgDiagram({
                 <text
                   x={leftX + 46}
                   y={coord.y - 3}
-                  className="text-[12.5px] font-semibold"
+                  className="text-xs font-semibold"
                   fill="var(--text-primary)"
                 >
                   {shortLabel}

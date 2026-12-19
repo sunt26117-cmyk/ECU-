@@ -4,6 +4,8 @@ import {
   Bell,
   BookOpen,
   GitBranch,
+  Maximize2,
+  Minimize2,
   MoreHorizontal,
   Plus,
   Star,
@@ -18,12 +20,16 @@ interface DrawerHeaderProps {
   item: WorkItem;
   isFocus: boolean;
   onToggleFocus: () => void;
+  expanded: boolean;
+  onToggleExpanded: () => void;
 }
 
 export function DrawerHeader({
   item,
   isFocus,
   onToggleFocus,
+  expanded,
+  onToggleExpanded,
 }: DrawerHeaderProps) {
   const {
     data,
@@ -38,6 +44,28 @@ export function DrawerHeader({
 
   const [remPopoverOpen, setRemPopoverOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+
+  const moreRef = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (!moreMenuOpen) return;
+    function outside(event: Event) {
+      if (!moreRef.current?.contains(event.target as Node)) setMoreMenuOpen(false);
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented) return;
+      event.preventDefault();
+      setMoreMenuOpen(false);
+      moreRef.current?.querySelector('button')?.focus({ preventScroll: true });
+    }
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('focusin', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('focusin', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [moreMenuOpen]);
 
   const parentItem = item.parentId
     ? data.workItems.find((w) => w.id === item.parentId) ?? null
@@ -60,7 +88,7 @@ export function DrawerHeader({
 
   return (
     <div className="border-b border-[var(--border-hairline)] shrink-0">
-      <div className="flex items-center justify-between gap-2 px-4 py-3">
+      <div className="detail-toolbar flex items-center justify-between gap-2 px-4 py-3">
         <div className="flex items-center gap-2 min-w-0">
           <select
             aria-label="工作项类型"
@@ -73,7 +101,7 @@ export function DrawerHeader({
                 updateWorkItem(item.id, { kind: nextKind });
               }
             }}
-            className="rounded-md bg-[var(--bg-subtle)] px-2 py-1 text-xs font-medium text-[var(--text-primary)] focus:outline-none"
+            className="shrink-0 rounded-md bg-[var(--bg-subtle)] px-2 py-1 text-xs font-medium text-[var(--text-primary)]"
           >
             <option value="task">任务</option>
             <option value="issue">问题</option>
@@ -82,9 +110,10 @@ export function DrawerHeader({
 
           <select
             aria-label="所属项目"
+            title={item.project}
             value={item.project}
             onChange={(e) => updateWorkItem(item.id, { project: e.target.value })}
-            className="rounded-md bg-[var(--bg-subtle)] px-2 py-1 text-xs font-medium text-[var(--text-primary)] focus:outline-none"
+            className="min-w-0 max-w-[45%] rounded-md bg-[var(--bg-subtle)] px-2 py-1 text-xs font-medium text-[var(--text-primary)]"
           >
             {data.projects.map((p) => (
               <option key={p.id} value={p.name}>
@@ -136,7 +165,7 @@ export function DrawerHeader({
           </div>
 
           {/* Overflow More Actions Menu (Convert / Link / Quick Guide / Delete) */}
-          <div className="relative">
+          <div className="relative" ref={moreRef}>
             <button
               type="button"
               onClick={() => {
@@ -232,6 +261,15 @@ export function DrawerHeader({
             )}
           </div>
 
+          <button
+            type="button"
+            onClick={onToggleExpanded}
+            aria-label={expanded ? '还原抽屉' : '全屏放大抽屉'}
+            title={expanded ? '还原抽屉' : '全屏放大抽屉'}
+            className="rounded-md p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+          >
+            {expanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+          </button>
           <button
             type="button"
             onClick={() => selectItem(null)}

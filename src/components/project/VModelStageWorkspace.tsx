@@ -1,3 +1,4 @@
+import { useGateNavigation } from '../../navigation/GateNavigation';
 import { GateEvidence } from './GateEvidence';
 import { Dialog } from '../common/Dialog';
 import React, { useMemo, useState } from 'react';
@@ -106,6 +107,13 @@ export function VModelStageWorkspace({
   const [showAllProjItems, setShowAllProjItems] = useState(false);
 
   const [showAll, setShowAll] = useState(false);
+  const { pending: gateTarget } = useGateNavigation();
+  React.useLayoutEffect(() => {
+    if (gateTarget?.projectName === project.name && gateTarget.stageId === selectedStageId) {
+      setShowAll(false);
+      setShowAllProjItems(false);
+    }
+  }, [gateTarget, project.name, selectedStageId]);
   const [waiving, setWaiving] = useState<VModelCheckItem | null>(null);
   if (!stage) return null;
 

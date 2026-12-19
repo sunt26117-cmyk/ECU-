@@ -65,5 +65,6 @@ test('computeMilestoneWarnings alerts when milestone is within 7 days and bound 
   const warnings = computeMilestoneWarnings(seed.projects, seed.vmProjects, 7, now);
   assert.ok(warnings.length >= 1);
   assert.equal(warnings[0].project, 'E68');
+  assert.ok(seed.projects.find(p => p.name === warnings[0].project)?.milestones.some(m => m.name === warnings[0].milestoneName && m.vmodelStageId === warnings[0].stageId));
   assert.ok(warnings[0].doneCount < warnings[0].totalCount);
 });

@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   BarChart3,
+  Bell,
   BookOpen,
   FolderKanban,
   Moon,
@@ -41,11 +42,42 @@ export function Sidebar() {
     toggleTheme,
     backupOverdue,
     firedReminders,
+    setReminderCenterOpen,
+    isReadOnlyTab,
     pendingKnowledgeItems,
   } = useWorkspace();
 
-  const collapsed = data.settings.sidebarCollapsed;
+  const [viewport, setViewport] = React.useState(() => window.innerWidth);
+  React.useEffect(() => {
+    const resize = () => setViewport(window.innerWidth);
+    window.addEventListener('resize', resize);
+    return () => window.removeEventListener('resize', resize);
+  }, []);
+
+  // Older workspaces persisted false both for the default and for manual expansion.
+  const [manual, setManual] = React.useState(() => {
+    try { return localStorage.getItem('ecu_sidebar_manual') === '1'; }
+    catch { return false; }
+  });
+  const [preview, setPreview] = React.useState<boolean>();
+  const collapsed = isReadOnlyTab && preview !== undefined ? preview :
+    data.settings.sidebarCollapsed || (!manual && viewport < 1200);
+  const toggleRail = () => {
+    if (isReadOnlyTab) {
+      setPreview(!collapsed);
+      return;
+    }
+    setManual(true);
+    try { localStorage.setItem('ecu_sidebar_manual', '1'); } catch { /* session only */ }
+    updateSettings({ sidebarCollapsed: !collapsed });
+  };
   const firedCount = firedReminders.length;
+  const reminderLabel = firedCount ? `提醒中心，${firedCount} 条待处理` : '提醒中心';
+  const badge = firedCount > 0 && (
+    <span className={`absolute -right-2.5 -top-2 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-xs font-semibold font-mono-num ${firedReminders.some(f => f.reminder.level === 'urgent') ? 'bg-[var(--rail-badge-red)] text-[var(--on-accent)]' : 'bg-[var(--rail-badge-amber)] text-[var(--rail-badge-amber-fg)]'}`}>
+      {firedCount > 99 ? '99+' : firedCount}
+    </span>
+  );
   const pendingKnowledgeCount = pendingKnowledgeItems.length;
 
   const isItemActive = (id: SidebarNavId): boolean => {
@@ -67,7 +99,7 @@ export function Sidebar() {
       <aside
         aria-label="主导航栏"
         className={`workbench-rail hidden md:flex flex-col border-r border-[var(--rail-border)] bg-[var(--rail-bg)] text-[var(--rail-text)] shrink-0 transition-[width] duration-150 ${
-          collapsed ? 'w-[64px]' : 'w-[208px]'
+          collapsed ? 'w-[56px]' : viewport >= 1360 ? 'w-[208px]' : 'w-[176px]'
         }`}
       >
         {/* Minimal Brand Header */}
@@ -88,7 +120,7 @@ export function Sidebar() {
           )}
           <button
             type="button"
-            onClick={() => updateSettings({ sidebarCollapsed: !collapsed })}
+            onClick={toggleRail}
             aria-label={collapsed ? '展开侧边栏' : '折叠侧边栏'}
             title={collapsed ? '展开侧边栏' : '折叠侧边栏'}
             className="rounded-md p-1.5 text-[var(--rail-text-subtle)] hover:bg-[var(--rail-hover)] hover:text-[var(--rail-text)] transition-colors"
@@ -102,7 +134,7 @@ export function Sidebar() {
         </div>
 
         {/* 4 Main Navigation Entries */}
-        <nav className="flex-1 px-3 py-2 space-y-1">
+        <nav className="flex-1 overflow-y-auto px-2 py-2 space-y-1">
           {NAV_ITEMS.map((nav) => {
             const Icon = nav.icon;
             const active = isItemActive(nav.id);
@@ -116,7 +148,7 @@ export function Sidebar() {
                 aria-current={active ? 'page' : undefined}
                 className={`relative flex w-full items-center ${
                   collapsed ? 'justify-center px-2' : 'gap-2.5 px-3'
-                } min-h-10 py-2 rounded-lg text-[15px] transition-colors whitespace-nowrap ${
+                } min-h-10 py-2 rounded-lg text-sm transition-colors whitespace-nowrap ${
                   active
                     ? 'bg-[var(--rail-active)] text-[var(--rail-accent)] font-semibold'
                     : 'text-[var(--rail-text-muted)] hover:bg-[var(--rail-hover)] hover:text-[var(--rail-text)]'
@@ -124,15 +156,6 @@ export function Sidebar() {
               >
                 <Icon className="h-[18px] w-[18px] shrink-0" />
                 {!collapsed && <span className="truncate">{nav.label}</span>}
-                {nav.id === 'today' && firedCount > 0 && (
-                  <span
-                    className={`${
-                      collapsed ? 'absolute right-1 top-1' : 'ml-auto'
-                    } inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-xs font-semibold font-mono-num bg-[var(--rail-badge-red)] text-[var(--on-accent)]`}
-                  >
-                    {firedCount}
-                  </span>
-                )}
                 {nav.id === 'library' && pendingKnowledgeCount > 0 && (
                   <span
                     title={`有 ${pendingKnowledgeCount} 条已闭环高风险事项待沉淀经验`}
@@ -147,6 +170,18 @@ export function Sidebar() {
             );
           })}
         </nav>
+
+        <button
+          type="button"
+          onClick={() => setReminderCenterOpen(true)}
+          aria-label={reminderLabel}
+          title={reminderLabel}
+          aria-haspopup="dialog"
+          className={`mx-2 mb-2 flex items-center rounded-lg py-3 text-sm text-[var(--rail-text-muted)] hover:bg-[var(--rail-hover)] hover:text-[var(--rail-text)] ${collapsed ? 'justify-center' : 'gap-3 px-3'}`}
+        >
+          <span className="relative"><Bell size={18} />{badge}</span>
+          {!collapsed && '提醒中心'}
+        </button>
 
         {/* Bottom Quiet Utility Controls (Settings + Single Theme Icon Button) */}
         <div
@@ -203,7 +238,7 @@ export function Sidebar() {
         onClick={requestQuickCapture}
         aria-label="快速记一件事"
         title="快速记一件事"
-        className="fixed right-4 bottom-20 z-30 flex md:hidden h-11 w-11 items-center justify-center rounded-full bg-[var(--accent-solid)] text-[var(--on-accent)] shadow-[var(--shadow-modal)] hover:bg-[var(--accent-solid-hover)] active:scale-95 transition-transform"
+        className="fixed right-4 bottom-20 z-[var(--z-sticky)] flex md:hidden h-11 w-11 items-center justify-center rounded-full bg-[var(--accent-solid)] text-[var(--on-accent)] shadow-[var(--shadow-modal)] hover:bg-[var(--accent-solid-hover)] active:scale-95 transition-transform"
       >
         <Plus className="h-5 w-5" />
       </button>
@@ -211,7 +246,7 @@ export function Sidebar() {
       {/* Mobile Bottom Navigation Bar */}
       <nav
         aria-label="移动端导航"
-        className="workbench-rail fixed bottom-0 inset-x-0 z-30 flex md:hidden items-center justify-around border-t border-[var(--rail-border)] bg-[var(--rail-bg)] px-1 py-1.5"
+        className="workbench-rail fixed bottom-0 inset-x-0 z-[var(--z-sticky)] flex md:hidden items-center justify-around border-t border-[var(--rail-border)] bg-[var(--rail-bg)] px-1 py-1.5"
       >
         {NAV_ITEMS.map((nav) => {
           const Icon = nav.icon;
@@ -233,6 +268,16 @@ export function Sidebar() {
             </button>
           );
         })}
+        <button
+          type="button"
+          aria-label={reminderLabel}
+          aria-haspopup="dialog"
+          onClick={() => setReminderCenterOpen(true)}
+          className="flex flex-col items-center gap-0.5 py-1 text-[13px] text-[var(--rail-text-subtle)]"
+        >
+          <span className="relative"><Bell size={16} />{badge}</span>
+          提醒
+        </button>
         <button
           type="button"
           onClick={() => setSettingsModalOpen(true)}

@@ -5,10 +5,8 @@ import {
   Check,
   Clock,
   Handshake,
-  ListChecks,
   MoreHorizontal,
   PanelRightOpen,
-  Repeat,
   Star,
 } from 'lucide-react';
 import { formatDateISO } from '../../data/demoSeed';
@@ -133,26 +131,9 @@ export function WorkItemRow({
     rightMetaTone = item.dueDate === todayStr && !isDone ? 'amber' : 'neutral';
   }
 
-  let subRight = '';
-  if (item.isMilestoneBlocker && !isDone) {
-    subRight =
-      downstreamCount > 0
-        ? `影响关键节点（阻塞 ${downstreamCount} 项）`
-        : '影响关键节点';
-  } else if (downstreamCount > 0 && !isDone) {
-    subRight = `影响 ${downstreamCount} 个后续任务`;
-  } else if (item.resume.firstStepBack) {
-    subRight = `下一步：${item.resume.firstStepBack}`;
-  } else if (item.waitingOn) {
-    subRight = item.followUpDate
-      ? `计划 ${item.followUpDate.slice(5)} 跟进`
-      : `等待 ${item.waitingOn} 反馈`;
-  } else if (item.kind === 'issue' && item.symptom) {
-    subRight = item.symptom;
-  }
-
-  const checklistTotal = item.checklist?.length ?? 0;
-  const checklistDone = item.checklist?.filter((c) => c.done).length ?? 0;
+  const blocker = isDone ? '' : downstreamCount > 0
+    ? `阻塞 ${downstreamCount} 项`
+    : item.isMilestoneBlocker ? '阻塞节点' : '';
 
   const showPriorityAccent =
     !isDone &&
@@ -172,7 +153,7 @@ export function WorkItemRow({
     ? 'before:absolute before:left-0 before:inset-y-0 before:w-[3px] before:bg-[var(--sem-red)]'
     : '';
 
-  const actionsAlwaysVisible = selected || isReminderOpen || isFocus;
+  const actionsAlwaysVisible = isReminderOpen;
 
   return (
     <div
@@ -202,7 +183,8 @@ export function WorkItemRow({
           tabIndex={rovingTabIndex}
           onClick={onSelect}
           onDoubleClick={() => requestFocusField(item.id, 'title')}
-          className="w-full text-left focus-visible:outline-none"
+          title={item.title}
+          className="w-full text-left focus-visible:outline-offset-2"
         >
           <div className="flex items-baseline justify-between gap-3">
             <span className="flex items-baseline gap-1.5 min-w-0">
@@ -222,41 +204,22 @@ export function WorkItemRow({
               </span>
             </span>
 
-            {(overdueText || rightMetaText || checklistTotal > 0 || item.recurrence) && (
+            {(overdueText || rightMetaText) && (
               <span
-                className={`flex shrink-0 items-center gap-2 whitespace-nowrap text-xs font-mono-num transition-opacity duration-150 ${
+                className={`flex shrink-0 max-w-[44%] overflow-hidden items-center gap-2 whitespace-nowrap text-xs font-mono-num transition-opacity duration-150 ${
                   actionsAlwaysVisible
                     ? ''
                     : 'sm:group-hover:opacity-0 sm:group-focus-within:opacity-0'
                 }`}
               >
-                {item.recurrence && (
-                  <span
-                    title="周期重复任务"
-                    className="inline-flex items-center text-[var(--text-muted)]"
-                  >
-                    <Repeat className="h-3 w-3" aria-hidden="true" />
-                  </span>
-                )}
-                {checklistTotal > 0 && (
-                  <span
-                    title={`子任务进度 ${checklistDone}/${checklistTotal}`}
-                    className="inline-flex items-center gap-0.5 text-[var(--text-muted)]"
-                  >
-                    <ListChecks className="h-3 w-3" aria-hidden="true" />
-                    <span>
-                      {checklistDone}/{checklistTotal}
-                    </span>
-                  </span>
-                )}
                 {overdueText && (
                   <span className="font-semibold text-[var(--sem-red-text)]">
                     {overdueText}
                   </span>
                 )}
-                {rightMetaText && (
+                {rightMetaText && (!overdueText || firedAny) && (
                   <span
-                    className={`inline-flex items-center gap-1 ${
+                    className={`inline-flex min-w-0 items-center gap-1 ${
                       rightMetaTone === 'red'
                         ? 'font-semibold text-[var(--sem-red-text)]'
                         : rightMetaTone === 'amber'
@@ -272,7 +235,7 @@ export function WorkItemRow({
                     {rightMetaIcon === 'waiting' && (
                       <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
                     )}
-                    <span>{rightMetaText}</span>
+                    <span className="truncate" title={rightMetaText}>{rightMetaText}</span>
                   </span>
                 )}
               </span>
@@ -282,15 +245,15 @@ export function WorkItemRow({
 
         {/* Subline: pure display project mark + secondary hint */}
         <div className="mt-1 flex items-center gap-1.5 text-xs text-[var(--text-muted)] min-w-0">
-          <span className="inline-flex items-center gap-1.5 shrink-0">
+          <span className="inline-flex min-w-0 items-center gap-1.5">
             {projectColorKey && <ProjectMark colorKey={projectColorKey} />}
-            <span>{item.project}</span>
+            <span className="truncate">{item.project}</span>
           </span>
-          {subRight && (
+          {blocker && (
             <>
               <span aria-hidden="true">·</span>
-              <span onClick={onSelect} className="truncate cursor-pointer">
-                {subRight}
+              <span className="shrink-0 text-[var(--sem-amber-text)]">
+                {blocker}
               </span>
             </>
           )}
@@ -384,7 +347,7 @@ export function WorkItemRow({
         {mobileMenuOpen && (
           <div
             role="menu"
-            className="absolute right-0 top-8 z-30 w-40 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1 shadow-[var(--shadow-modal)] text-xs space-y-0.5"
+            className="absolute right-0 top-8 z-[var(--z-popover)] w-40 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1 shadow-[var(--shadow-modal)] text-xs space-y-0.5"
           >
             <button
               type="button"

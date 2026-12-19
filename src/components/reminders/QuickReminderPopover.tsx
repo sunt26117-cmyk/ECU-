@@ -20,7 +20,10 @@ export function QuickReminderPopover({
   dueDate,
   onClose,
 }: QuickReminderPopoverProps) {
-  const { addReminder, showNotice } = useWorkspace();
+  const { addReminder, showNotice, isReadOnlyTab, reminderCenterOpen, commandPaletteOpen, shortcutHelpOpen } = useWorkspace();
+  useEffect(() => {
+    if (isReadOnlyTab || reminderCenterOpen || commandPaletteOpen || shortcutHelpOpen) onClose();
+  }, [isReadOnlyTab, reminderCenterOpen, commandPaletteOpen, shortcutHelpOpen, onClose]);
   const [level, setLevel] = useState<ReminderLevel>('important');
   const [dailyRepeat, setDailyRepeat] = useState(false);
   const [customDateTime, setCustomDateTime] = useState(() => {
@@ -165,7 +168,7 @@ export function QuickReminderPopover({
       role="dialog"
       aria-label="快捷设置提醒"
       style={{ top: 0, left: 0, visibility: 'hidden' }}
-      className="fixed z-[var(--z-modal)] w-76 max-w-[calc(100vw-24px)] max-h-[calc(100vh-24px)] overflow-y-auto rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5 shadow-[var(--shadow-modal)]"
+      className="fixed z-[var(--z-popover)] w-76 max-w-[calc(100vw-24px)] max-h-[calc(100vh-24px)] overflow-y-auto rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5 shadow-[var(--shadow-modal)]"
       onClick={(e) => e.stopPropagation()}
     >
       <div className="flex items-center justify-between mb-2.5">
@@ -194,6 +197,7 @@ export function QuickReminderPopover({
           <button
             key={opt.id}
             type="button"
+            aria-pressed={level === opt.id}
             onClick={() => setLevel(opt.id)}
             className={`rounded-md py-1 text-xs font-medium transition-colors ${
               level === opt.id

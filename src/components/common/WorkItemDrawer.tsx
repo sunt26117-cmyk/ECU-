@@ -14,6 +14,8 @@ import {
 import { DrawerChecklistRecurrence } from '../drawer/DrawerChecklistRecurrence';
 import { DrawerContextAdvisor } from '../drawer/DrawerContextAdvisor';
 import { DrawerEcrPanel } from '../drawer/DrawerEcrPanel';
+import type { DrawerLayout } from '../../hooks/useDrawerLayout';
+import { DrawerResizeHandle } from '../drawer/DrawerResizeHandle';
 import { DrawerHeader } from '../drawer/DrawerHeader';
 import { DrawerIssueDiagnosis } from '../drawer/DrawerIssueDiagnosis';
 import { DrawerMetadataSection } from '../drawer/DrawerMetadataSection';
@@ -21,7 +23,7 @@ import { DrawerPropertyBar } from '../drawer/DrawerPropertyBar';
 import { DrawerResumeCard } from '../drawer/DrawerResumeCard';
 import { AutoResizeTextarea } from './AutoResizeTextarea';
 
-export function WorkItemDrawer() {
+export function WorkItemDrawer({ layout }: { layout: DrawerLayout }) {
   const {
     data,
     todayDate,
@@ -166,19 +168,29 @@ export function WorkItemDrawer() {
 
   return (
     <aside
+      ref={layout.panel}
+      id="work-item-drawer"
+      tabIndex={-1}
+      role={layout.overlay ? 'dialog' : undefined}
+      aria-modal={layout.overlay || undefined}
+      data-expanded={layout.expanded}
       aria-label="工作项详情抽屉"
       onPaste={handlePaste}
-      className="fixed inset-y-0 right-0 z-[var(--z-drawer)] flex w-full max-w-[460px] flex-col border-l border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[var(--shadow-drawer)]"
+      className="fixed inset-y-0 right-0 z-[var(--z-drawer)] detail-drawer flex flex-col border-l border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[var(--shadow-drawer)]"
     >
+      {!layout.expanded && <DrawerResizeHandle width={layout.width} resize={layout.resize} />}
       {/* 1. Simplified Header + Overflow Actions + Parent/Child Links */}
       <DrawerHeader
+        key={item.id}
+        expanded={layout.expanded}
+        onToggleExpanded={layout.toggleExpanded}
         item={item}
         isFocus={isFocus}
         onToggleFocus={() => toggleFocusForDate(todayDate, item.id)}
       />
 
       {/* Scrollable Body */}
-      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
+      <div className="detail-scroll flex-1 overflow-y-auto overscroll-contain px-4 py-4 space-y-4">
         {/* Pending Fired Reminders banner inside drawer */}
         {firedOnItem.length > 0 && (
           <div className="rounded-lg border border-[var(--sem-amber)]/40 bg-[var(--sem-amber-soft)] p-3 space-y-2">

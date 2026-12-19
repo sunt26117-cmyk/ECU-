@@ -1,3 +1,4 @@
+import { useGateNavigation } from '../../navigation/GateNavigation';
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Network } from 'lucide-react';
 import { computeVModelStageStats, VMODEL_SHORT_LABELS } from '../../engines/workspaceConfigEngine';
@@ -32,6 +33,24 @@ export function GateWorkspace({ onSelectStage, ...props }: Props) {
       offsets.current.set(selectedStageId, container.scrollTop);
     };
   }, [selectedStageId, overview]);
+
+  const { pending, consume } = useGateNavigation();
+  useLayoutEffect(() => {
+    if (!pending || pending.projectName !== project.name || pending.stageId !== selectedStageId) return;
+    if (overview) {
+      setOverview(false);
+      return;
+    }
+    const container = pane.current;
+    if (!container) return;
+    setVisited(ids => ids.includes(selectedStageId) ? ids : [...ids, selectedStageId]);
+    container.scrollTop = 0;
+    container.closest('main')?.scrollTo(0, 0);
+    const step = container.parentElement?.querySelector<HTMLButtonElement>('[aria-current="step"]');
+    step?.focus({ preventScroll: true });
+    step?.scrollIntoView({ block: 'nearest' });
+    consume(pending);
+  }, [pending, consume, overview, project.name, selectedStageId]);
 
   function choose(id: string) {
     setVisited((ids) => (ids.includes(id) ? ids : [...ids, id]));

@@ -197,9 +197,9 @@ export function QuickCaptureBar({ projectFilter, isEveningWindow }: QuickCapture
               <div
                 role="group"
                 aria-label="录入类型和项目"
-                className="absolute left-0 top-full z-30 mt-1 w-56 rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] p-3 shadow-lg"
+                className="absolute left-0 top-full z-[var(--z-popover)] mt-1 w-56 rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] p-3 shadow-lg"
               >
-                <p className="mb-1.5 text-[11px] font-medium text-[var(--text-muted)]">类型</p>
+                <p className="mb-1.5 text-xs font-medium text-[var(--text-muted)]">类型</p>
                 <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="快捷录入类型">
                   {(['quickMemo', 'task', 'issue'] as const).map((k) => (
                     <button
@@ -215,7 +215,7 @@ export function QuickCaptureBar({ projectFilter, isEveningWindow }: QuickCapture
                   ))}
                 </div>
                 <label
-                  className="mt-3 block text-[11px] font-medium text-[var(--text-muted)]"
+                  className="mt-3 block text-xs font-medium text-[var(--text-muted)]"
                   htmlFor="quick-capture-project"
                 >
                   项目

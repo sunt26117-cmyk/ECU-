@@ -42,11 +42,7 @@ export function TodayView() {
     meetingModalOpen,
     settingsModalOpen,
     guideQuickDrawerOpen,
-    firedReminders,
-    setReminderModalDismissed,
-    setActiveTab,
     openMindQuickMode,
-    setActiveProject,
   } = useWorkspace();
 
   const [projectFilter, setProjectFilter] = useState<string>('ALL');
@@ -75,7 +71,7 @@ export function TodayView() {
         new Date(),
         data.customConfig,
       ),
-    [data.projects, data.vmProjects, data.settings.milestoneWarnDays, data.customConfig],
+    [data.projects, data.vmProjects, data.settings.milestoneWarnDays, data.customConfig, todayDate],
   );
 
   const activeItems = useMemo(
@@ -380,17 +376,6 @@ export function TodayView() {
         </section>
       ) : (
         <>
-          {firedReminders.length > 0 && (
-            <TodayRiskBar
-              firedReminders={firedReminders}
-              milestoneWarnings={milestoneWarnings}
-              onOpenFiredModal={() => setReminderModalDismissed(false)}
-              onJumpToProject={(project) => {
-                setActiveProject(project);
-                setActiveTab('project');
-              }}
-            />
-          )}
           <div className="today-layout">
           <section aria-label="今日重点" className="workbench-card space-y-3 p-3 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-secondary)]">
@@ -606,17 +591,7 @@ export function TodayView() {
                 {nextReminder.item.title}
               </button>
             )}
-            {!firedReminders.length && (
-              <TodayRiskBar
-                firedReminders={[]}
-                milestoneWarnings={milestoneWarnings}
-                onOpenFiredModal={() => setReminderModalDismissed(false)}
-                onJumpToProject={(project) => {
-                  setActiveProject(project);
-                  setActiveTab('project');
-                }}
-              />
-            )}
+            <TodayRiskBar milestoneWarnings={milestoneWarnings} />
             <div className="flex items-center gap-6 text-[var(--text-secondary)]">
               <button
                 className="flex items-center gap-1"

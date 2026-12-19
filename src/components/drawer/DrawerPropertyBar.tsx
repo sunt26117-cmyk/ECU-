@@ -110,7 +110,7 @@ export function DrawerPropertyBar({ item }: DrawerPropertyBarProps) {
           <div
             role="listbox"
             aria-label="选择事项状态"
-            className="absolute left-0 top-8 z-30 w-36 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1 shadow-[var(--shadow-modal)] space-y-0.5"
+            className="absolute left-0 top-8 z-[var(--z-popover)] w-36 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1 shadow-[var(--shadow-modal)] space-y-0.5"
           >
             {STATUS_OPTIONS.map((st) => (
               <button
@@ -152,7 +152,7 @@ export function DrawerPropertyBar({ item }: DrawerPropertyBarProps) {
           <div
             role="radiogroup"
             aria-label="选择优先级"
-            className="absolute left-0 top-8 z-30 flex items-center gap-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1.5 shadow-[var(--shadow-modal)]"
+            className="absolute left-0 top-8 z-[var(--z-popover)] flex items-center gap-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1.5 shadow-[var(--shadow-modal)]"
           >
             {PRIORITY_OPTIONS.map((p) => {
               const active = item.priority === p;
@@ -195,7 +195,7 @@ export function DrawerPropertyBar({ item }: DrawerPropertyBarProps) {
           <ChevronDown className="h-3 w-3 opacity-60" />
         </button>
         {openChip === 'dueDate' && (
-          <div className="absolute left-0 top-8 z-30 w-56 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3 shadow-[var(--shadow-modal)] space-y-2">
+          <div className="absolute left-0 top-8 z-[var(--z-popover)] w-56 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3 shadow-[var(--shadow-modal)] space-y-2">
             <label className="block">
               <span className="block t-label mb-1">截止日期</span>
               <input
@@ -251,7 +251,7 @@ export function DrawerPropertyBar({ item }: DrawerPropertyBarProps) {
           <div
             role="listbox"
             aria-label="选择风险等级"
-            className="absolute right-0 sm:left-0 sm:right-auto top-8 z-30 w-44 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1 shadow-[var(--shadow-modal)] space-y-0.5"
+            className="absolute right-0 sm:left-0 sm:right-auto top-8 z-[var(--z-popover)] w-44 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1 shadow-[var(--shadow-modal)] space-y-0.5"
           >
             {RISK_OPTIONS.map((opt) => (
               <button
