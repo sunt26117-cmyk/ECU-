@@ -26,6 +26,7 @@ import { AutoResizeTextarea } from './AutoResizeTextarea';
 export function WorkItemDrawer({ layout }: { layout: DrawerLayout }) {
   const {
     data,
+    isReadOnlyTab,
     todayDate,
     selectedItemId,
     focusFieldRequest,
@@ -131,6 +132,10 @@ export function WorkItemDrawer({ layout }: { layout: DrawerLayout }) {
   };
 
   const handleUploadFiles = async (files: FileList | File[]) => {
+    if (isReadOnlyTab) {
+      showNotice('此窗口只读，请先接管编辑权再上传附件。', 'warning');
+      return;
+    }
     const arr = Array.from(files);
     if (arr.length === 0) return;
     const added = [];
@@ -190,7 +195,7 @@ export function WorkItemDrawer({ layout }: { layout: DrawerLayout }) {
       />
 
       {/* Scrollable Body */}
-      <div className="detail-scroll flex-1 overflow-y-auto overscroll-contain px-4 py-4 space-y-4">
+      <div key={item.id} className="detail-scroll flex-1 overflow-y-auto overscroll-contain px-4 py-4 space-y-4">
         {/* Pending Fired Reminders banner inside drawer */}
         {firedOnItem.length > 0 && (
           <div className="rounded-lg border border-[var(--sem-amber)]/40 bg-[var(--sem-amber-soft)] p-3 space-y-2">
@@ -362,7 +367,7 @@ export function WorkItemDrawer({ layout }: { layout: DrawerLayout }) {
           )}
 
           {innerTab === 'files' && (
-            <DrawerAttachmentsTab item={item} onUploadFiles={handleUploadFiles} />
+            <DrawerAttachmentsTab key={item.id} item={item} onUploadFiles={handleUploadFiles} />
           )}
 
           {innerTab === 'ecr' && <DrawerEcrPanel item={item} />}

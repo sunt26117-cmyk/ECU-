@@ -37,7 +37,7 @@ export function ReaderLayout({
       <nav
         ref={list}
         aria-label={label}
-        className="workbench-card max-h-56 overflow-y-auto p-1.5 md:max-h-[65vh]"
+        className="workbench-card md:sticky md:top-3 max-h-56 overflow-y-auto p-1.5 md:max-h-[65vh]"
       >
         {results.map((result) => (
           <button
@@ -45,10 +45,16 @@ export function ReaderLayout({
             key={result.id}
             type="button"
             aria-current={result.id === activeId}
-            onClick={() => onSelect(result.id)}
+            onClick={() => {
+              onSelect(result.id);
+              const layout = list.current?.parentElement;
+              if (layout && layout.getBoundingClientRect().top < 0) {
+                layout.scrollIntoView({ block: 'start' });
+              }
+            }}
             className={`block w-full rounded-md px-3 py-2.5 text-left ${result.id === activeId ? 'bg-[var(--accent-soft)]' : 'hover:bg-[var(--bg-hover)]'}`}
           >
-            <span className="block text-sm font-medium text-[var(--text-primary)]">
+            <span className="line-clamp-2 text-sm font-medium text-[var(--text-primary)]">
               {result.summary?.trim().split(/(?<=[。！？])|\n/)[0] || result.title}
             </span>
             <span className="block text-xs text-[var(--text-muted)]">{result.scope}</span>

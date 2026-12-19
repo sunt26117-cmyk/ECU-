@@ -11,11 +11,11 @@ export function TodayRiskBar({ milestoneWarnings }: { milestoneWarnings: Milesto
 
   return (
     <section aria-label="节点预警" className="min-w-0 text-xs">
-      {visibleWarnings.map(({ project, stageId, stageName, milestoneName, daysLeft, doneCount, totalCount }) => {
+      {visibleWarnings.map(({ project, stageId, stageName, milestoneName, daysLeft, doneCount, totalCount }, index) => {
         const timing = daysLeft < 0 ? `已超 ${-daysLeft} 天` : daysLeft === 0 ? '今天到期' : `剩 ${daysLeft} 天`;
         return (
           <button
-            key={JSON.stringify([project, stageId, milestoneName])}
+            key={JSON.stringify([project, stageId, milestoneName, index])}
             type="button"
             title={`${project} · ${milestoneName} · ${stageName} · 已完成 ${doneCount}/${totalCount}，点击核查阶段`}
             onClick={() => openGate(project, stageId)}

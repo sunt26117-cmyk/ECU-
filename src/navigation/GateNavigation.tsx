@@ -10,13 +10,17 @@ const Navigation = createContext<{
 
 export function GateNavigation({ children }: { children: React.ReactNode }) {
   const [pending, setPending] = useState<Target | null>(null);
-  const { setActiveTab, setActiveProject, selectItem } = useWorkspace();
+  const { setActiveTab, setActiveProject, selectItem, isReadOnlyTab, data, showNotice } = useWorkspace();
   const open = useCallback((projectName: string, stageId: string) => {
+    if (isReadOnlyTab && projectName !== data.settings.activeProject) {
+      showNotice('此窗口只读，请接管编辑权后切换项目。', 'warning');
+      return;
+    }
     selectItem(null);
-    setActiveProject(projectName);
+    if (projectName !== data.settings.activeProject) setActiveProject(projectName);
     setPending({ projectName, stageId });
     setActiveTab('project');
-  }, [setActiveTab, setActiveProject, selectItem]);
+  }, [setActiveTab, setActiveProject, selectItem, isReadOnlyTab, data.settings.activeProject, showNotice]);
   const consume = useCallback((target: Target) => {
     setPending(current => current === target ? null : current);
   }, []);

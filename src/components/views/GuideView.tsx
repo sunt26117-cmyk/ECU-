@@ -392,10 +392,10 @@ export function GuideView() {
       </div>
 
       {tab === 'center' && (
-        <div className={`workbench-card grid grid-cols-1 items-start overflow-hidden ${activePreviewDoc
+        <div className={`workbench-card grid grid-cols-1 items-start overflow-clip ${activePreviewDoc
           ? 'lg:grid-cols-[15rem_minmax(0,1fr)] xl:grid-cols-[15rem_minmax(0,1.15fr)_minmax(20rem,1fr)]'
           : 'lg:grid-cols-[15rem_minmax(0,1fr)]'}`}>
-          <aside className="self-stretch border-b lg:border-b-0 lg:border-r border-[var(--border-hairline)] flex flex-col bg-[var(--bg-canvas)]/55">
+          <aside className="lg:sticky lg:top-3 border-b lg:border-b-0 lg:border-r border-[var(--border-hairline)] flex flex-col bg-[var(--bg-canvas)]/55">
             <div className="p-3 border-b border-[var(--border-hairline)] space-y-2">
               <div className="relative">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
@@ -438,6 +438,10 @@ export function GuideView() {
                       type="button"
                       onClick={() => {
                         setSelectedGuideId(g.id);
+                        const layout = directory.current?.closest('.workbench-card');
+                        if (layout && layout.getBoundingClientRect().top < 0) {
+                          layout.scrollIntoView({ block: 'start' });
+                        }
                         setSelectedDocId(null);
                         setEditingGuideMode('none');
                       }}
@@ -820,7 +824,7 @@ export function GuideView() {
           </div>
 
           {activePreviewDoc && (
-            <aside className="flex h-[min(70vh,720px)] min-w-0 flex-col border-t border-[var(--border-hairline)] bg-[var(--bg-canvas)] lg:col-span-2 xl:col-span-1 xl:border-l xl:border-t-0">
+            <aside className="flex xl:sticky xl:top-3 h-[min(70vh,720px)] min-w-0 flex-col border-t border-[var(--border-hairline)] bg-[var(--bg-canvas)] lg:col-span-2 xl:col-span-1 xl:border-l xl:border-t-0">
               <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-3 py-2">
                 <h3 className="text-sm font-semibold text-[var(--text-primary)]">资料预览</h3>
                 <button

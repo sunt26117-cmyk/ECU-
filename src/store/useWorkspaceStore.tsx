@@ -1,3 +1,5 @@
+import { referencedFiles } from '../storage/attachmentReferences';
+import { deleteFileRecord } from '../storage/idbFiles';
 import React, {
   createContext,
   useCallback,
@@ -209,6 +211,7 @@ interface WorkspaceContextValue {
   createWorkItem: (
     partial: Partial<WorkItem> & { title: string; kind?: WorkItemKind }
   ) => WorkItem;
+  removeAttachment: (itemId: string, fileId: string) => void;
   updateWorkItem: (id: string, patch: Partial<WorkItem>) => boolean;
   deleteWorkItem: (id: string) => void;
   toggleCompleteWorkItem: (id: string) => boolean;
@@ -351,12 +354,22 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const tabLockRef = useRef<TabLockController | null>(null);
 
+  // A failed metadata write must never leave a saved workspace pointing to deleted files.
+  const pendingFileDeletes = useRef(new Set<string>());
   const persistenceRef = useRef(
     createPersistenceController(
       (msg) => setStorageError(msg),
-      (revision) => {
+      (revision, snapshot) => {
         setLastSavedAt(Date.now());
         tabLockRef.current?.notifyCommitted(revision);
+        if (snapshot !== dataRef.current || isReadOnlyRef.current || !pendingFileDeletes.current.size) return;
+        const { ids } = referencedFiles(snapshot);
+        for (const id of pendingFileDeletes.current) {
+          if (!ids.has(id)) {
+            deleteFileRecord(id).catch(() => setStorageError('附件已解除关联，但本地文件清理失败。'));
+          }
+        }
+        pendingFileDeletes.current.clear();
       }
     )
   );
@@ -955,6 +968,20 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   );
 
   // Unified store-level Issue verification gate on updateWorkItem
+  const removeAttachment = useCallback((itemId: string, fileId: string) => {
+    if (isReadOnlyRef.current || !hydratedRef.current) return;
+    const file = dataRef.current.workItems.find(it => it.id === itemId)?.attachments.find(a => a.id === fileId);
+    if (!file) return;
+    pendingFileDeletes.current.add(file.id);
+    if (file.pairedPdfId) pendingFileDeletes.current.add(file.pairedPdfId);
+    commitData(prev => ({
+      ...prev,
+      workItems: prev.workItems.map(it => it.id !== itemId ? it : {
+        ...it, updatedAt: new Date().toISOString(), attachments: it.attachments.filter(a => a.id !== fileId),
+      }),
+    }), true);
+  }, [commitData]);
+
   const updateWorkItem = useCallback(
     (id: string, patch: Partial<WorkItem>): boolean => {
       const target = dataRef.current.workItems.find((it) => it.id === id);
@@ -2765,6 +2792,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       snoozeReminder,
       cancelReminder,
       createWorkItem,
+      removeAttachment,
       updateWorkItem,
       deleteWorkItem,
       toggleCompleteWorkItem,
@@ -2865,6 +2893,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       snoozeReminder,
       cancelReminder,
       createWorkItem,
+      removeAttachment,
       updateWorkItem,
       deleteWorkItem,
       toggleCompleteWorkItem,

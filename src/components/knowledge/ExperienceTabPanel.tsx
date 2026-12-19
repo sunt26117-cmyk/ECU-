@@ -1,3 +1,4 @@
+import type { ExperienceRecord } from '../../types/schema';
 import { ReaderLayout } from './ReaderLayout';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
@@ -18,12 +19,11 @@ import { PendingKnowledgeInbox } from './PendingKnowledgeInbox';
 interface ExperienceTabPanelProps {
   selectedId: string;
   setSelectedId: (id: string) => void;
-  searchQuery: string;
-  projectFilter?: string;
-  domainFilter?: string;
+  filteredExperiences: ExperienceRecord[];
+  onSaved: () => void;
 }
 
-export function ExperienceTabPanel({ selectedId, setSelectedId, searchQuery, projectFilter = '', domainFilter = '' }: ExperienceTabPanelProps) {
+export function ExperienceTabPanel({ selectedId, setSelectedId, filteredExperiences, onSaved }: ExperienceTabPanelProps) {
   const {
     data,
     pendingKnowledgeItems,
@@ -88,26 +88,6 @@ export function ExperienceTabPanel({ selectedId, setSelectedId, searchQuery, pro
     clearPrefillExperienceSource();
   }, [prefillExperienceSource, clearPrefillExperienceSource]);
 
-  const q = searchQuery.trim().toLowerCase();
-
-  const filteredExperiences = useMemo(() => {
-    return [...data.experiences]
-      .filter((experience) =>
-        (!projectFilter || experience.project === projectFilter) &&
-        (!domainFilter || experience.category === domainFilter) &&
-        (!q || [
-          experience.title, experience.oneLiner, experience.project, experience.category,
-          experience.fact, experience.action, experience.result, experience.lesson,
-          experience.applicableCondition, experience.sideEffects, experience.notApplicableWhen,
-        ].some((field) => field?.toLowerCase().includes(q)))
-      )
-      .sort((a, b) => {
-        const starDiff = Number(Boolean(b.starred)) - Number(Boolean(a.starred));
-        if (starDiff !== 0) return starDiff;
-        return b.updatedAt.localeCompare(a.updatedAt);
-      });
-  }, [data.experiences, domainFilter, projectFilter, q]);
-
   const selectedExperience = filteredExperiences.find((experience) => experience.id === selectedId)
     ?? filteredExperiences[0];
   const readingRecords = showAllDetails ? filteredExperiences : selectedExperience ? [selectedExperience] : [];
@@ -167,6 +147,7 @@ export function ExperienceTabPanel({ selectedId, setSelectedId, searchQuery, pro
     if (sourceItemId) {
       removePendingKnowledge(sourceItemId);
     }
+    onSaved();
     setSelectedId(created.id);
     setShowAllDetails(false);
     resetForm();

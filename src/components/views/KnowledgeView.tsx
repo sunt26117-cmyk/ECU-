@@ -82,11 +82,14 @@ export function KnowledgeView() {
 
   const [experienceTarget, setExperienceTarget] = useState<{id: string; key: number}>({id: '', key: 0});
   const [filtersOpen, setFiltersOpen] = useState(false);
-  useLibraryTarget('knowledge', ({kind, id}) => {
+  const clearFilters = () => {
     setSearch('');
     setProjectFilter('');
     setDomainFilter('');
     setFiltersOpen(false);
+  };
+  useLibraryTarget('knowledge', ({kind, id}) => {
+    clearFilters();
     setEdrFormOpen(false);
     setNoteFormOpen(false);
     if (kind === 'experience') setExperienceTarget(previous => ({id, key: previous.key + 1}));
@@ -102,6 +105,24 @@ export function KnowledgeView() {
     (!projectFilter || project === projectFilter) && (!domainFilter || domain === domainFilter);
   const matchesQuery = (...fields: Array<string | undefined>) =>
     !q || fields.some((field) => field?.toLowerCase().includes(q));
+
+  const filteredExperiences = useMemo(() => {
+    return [...data.experiences]
+      .filter((experience) =>
+        (!projectFilter || experience.project === projectFilter) &&
+        (!domainFilter || experience.category === domainFilter) &&
+        (!q || [
+          experience.title, experience.oneLiner, experience.project, experience.category,
+          experience.fact, experience.action, experience.result, experience.lesson,
+          experience.applicableCondition, experience.sideEffects, experience.notApplicableWhen,
+        ].some((field) => field?.toLowerCase().includes(q)))
+      )
+      .sort((a, b) => {
+        const starDiff = Number(Boolean(b.starred)) - Number(Boolean(a.starred));
+        if (starDiff !== 0) return starDiff;
+        return b.updatedAt.localeCompare(a.updatedAt);
+      });
+  }, [data.experiences, domainFilter, projectFilter, q]);
 
   const filteredDecisions = data.decisions.filter((decision) =>
     matchesScope(decision.project, decision.domain) &&
@@ -169,6 +190,7 @@ export function KnowledgeView() {
       attachments: existing?.attachments ?? [],
       sourceItemId: existing?.sourceItemId,
     });
+    clearFilters();
     setSelectedDecisionId(saved.id);
     setEdrFormOpen(false);
     setEditingEdrId(null);
@@ -207,6 +229,7 @@ export function KnowledgeView() {
       content: noteContent.trim(),
       pinned: existing?.pinned,
     });
+    clearFilters();
     setSelectedNoteId(saved.id);
     setNoteFormOpen(false);
     setEditingNoteId(null);
@@ -233,6 +256,10 @@ export function KnowledgeView() {
           <button type="button" aria-expanded={filtersOpen} className={actionClass} onClick={() => setFiltersOpen(!filtersOpen)}>
             {[projectFilter, domainFilter].filter(Boolean).join(' · ') || '筛选'}
           </button>
+          {(search || projectFilter || domainFilter) && (
+            <button type="button" className="px-1 py-1.5 text-xs text-[var(--accent)] hover:underline"
+              onClick={clearFilters}>清除筛选</button>
+          )}
           {filtersOpen && <>
           <select aria-label="筛选项目" value={projectFilter} onChange={(event) => setProjectFilter(event.target.value)} className="workbench-select !w-auto">
             <option value="">所有项目</option>
@@ -251,15 +278,15 @@ export function KnowledgeView() {
         >
           {(
             [
-              { id: 'edr', label: `工程决策 (${data.decisions.length})` },
+              { id: 'edr', label: `工程决策 (${filteredDecisions.length})` },
               {
                 id: 'experience',
                 label:
                   pendingKnowledgeItems.length > 0
-                    ? `工程经验 (${data.experiences.length} · 待沉淀 ${pendingKnowledgeItems.length})`
-                    : `工程经验 (${data.experiences.length})`,
+                    ? `工程经验 (${filteredExperiences.length} · 待沉淀 ${pendingKnowledgeItems.length})`
+                    : `工程经验 (${filteredExperiences.length})`,
               },
-              { id: 'notes', label: `快速笔记 (${data.notes.length})` },
+              { id: 'notes', label: `快速笔记 (${filteredNotes.length})` },
               { id: 'history', label: `历史问题 (${closedIssues.length})` },
             ] as const
           ).map((t) => (
@@ -437,7 +464,7 @@ export function KnowledgeView() {
         </div>
       )}
 
-      {tab === 'experience' && <ExperienceTabPanel key={experienceTarget.key} selectedId={experienceTarget.id} setSelectedId={id => setExperienceTarget(previous => ({...previous, id}))} searchQuery={search} projectFilter={projectFilter} domainFilter={domainFilter} />}
+      {tab === 'experience' && <ExperienceTabPanel key={experienceTarget.key} selectedId={experienceTarget.id} setSelectedId={id => setExperienceTarget(previous => ({...previous, id}))} filteredExperiences={filteredExperiences} onSaved={clearFilters} />}
 
       {tab === 'notes' && (
         <div className="space-y-4">

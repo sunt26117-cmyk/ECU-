@@ -8,9 +8,9 @@ import { useWorkspace } from '../../store/useWorkspaceStore';
 import { Dialog } from '../common/Dialog';
 
 export function UrgentReminderBar() {
-  const { firedReminders, setReminderCenterOpen, reminderCenterOpen } = useWorkspace();
+  const { firedReminders, setReminderCenterOpen } = useWorkspace();
   const urgent = firedReminders.filter(f => f.reminder.level === 'urgent');
-  if (!urgent.length || reminderCenterOpen) return null;
+  if (!urgent.length) return null;
   const first = urgent[0];
 
   return (
@@ -234,77 +234,77 @@ function ReminderCenter() {
 
                   <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
                     {!isReadOnlyTab && <>
-                    <button
-                      type="button"
-                      onClick={() => handleAcknowledge(entry)}
-                      className={`rounded-md px-3 py-1.5 font-medium text-[var(--on-accent)] hover:brightness-[0.92] whitespace-nowrap ${
-                        isUrgent
-                          ? 'bg-[var(--sem-red-solid)]'
-                          : 'bg-[var(--accent-solid)]'
-                      }`}
-                    >
-                      {isDaily ? '今日已处理' : '已处理'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        snoozeReminder(
-                          entry.workItemId,
-                          entry.reminder.id,
-                          computeSnoozeTime('15m')
-                        )
-                      }
-                      className="inline-flex items-center gap-1 rounded-md border border-[var(--border-control)] bg-[var(--bg-surface)] px-2 py-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] whitespace-nowrap"
-                    >
-                      <Clock className="h-3 w-3" />
-                      +15分
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        snoozeReminder(
-                          entry.workItemId,
-                          entry.reminder.id,
-                          computeSnoozeTime('today_1730')
-                        )
-                      }
-                      className="rounded-md border border-[var(--border-control)] bg-[var(--bg-surface)] px-2 py-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] whitespace-nowrap"
-                    >
-                      下班前17:30
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        snoozeReminder(
-                          entry.workItemId,
-                          entry.reminder.id,
-                          computeSnoozeTime('tomorrow_0930')
-                        )
-                      }
-                      className="rounded-md border border-[var(--border-control)] bg-[var(--bg-surface)] px-2 py-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] whitespace-nowrap"
-                    >
-                      明早09:30
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setReplyText('');
-                        setReplyOpenId(replyOpen ? null : entryKey);
-                      }}
-                      className="inline-flex items-center gap-1 rounded-md border border-[var(--border-control)] bg-[var(--bg-surface)] px-2 py-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] whitespace-nowrap"
-                    >
-                      <MessageSquarePlus className="h-3 w-3" />
-                      记回复
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        cancelReminder(entry.workItemId, entry.reminder.id)
-                      }
-                      className="px-1.5 py-1 text-[var(--text-muted)] hover:text-[var(--sem-red-text)] whitespace-nowrap"
-                    >
-                      {isDaily ? '停止催办' : '取消'}
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => handleAcknowledge(entry)}
+                        className={`rounded-md px-3 py-1.5 font-medium text-[var(--on-accent)] hover:brightness-[0.92] whitespace-nowrap ${
+                          isUrgent
+                            ? 'bg-[var(--sem-red-solid)]'
+                            : 'bg-[var(--accent-solid)]'
+                        }`}
+                      >
+                        {isDaily ? '今日已处理' : '已处理'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          snoozeReminder(
+                            entry.workItemId,
+                            entry.reminder.id,
+                            computeSnoozeTime('15m')
+                          )
+                        }
+                        className="inline-flex items-center gap-1 rounded-md border border-[var(--border-control)] bg-[var(--bg-surface)] px-2 py-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] whitespace-nowrap"
+                      >
+                        <Clock className="h-3 w-3" />
+                        +15分
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          snoozeReminder(
+                            entry.workItemId,
+                            entry.reminder.id,
+                            computeSnoozeTime('today_1730')
+                          )
+                        }
+                        className="rounded-md border border-[var(--border-control)] bg-[var(--bg-surface)] px-2 py-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] whitespace-nowrap"
+                      >
+                        下班前17:30
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          snoozeReminder(
+                            entry.workItemId,
+                            entry.reminder.id,
+                            computeSnoozeTime('tomorrow_0930')
+                          )
+                        }
+                        className="rounded-md border border-[var(--border-control)] bg-[var(--bg-surface)] px-2 py-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] whitespace-nowrap"
+                      >
+                        明早09:30
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReplyText('');
+                          setReplyOpenId(replyOpen ? null : entryKey);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-md border border-[var(--border-control)] bg-[var(--bg-surface)] px-2 py-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] whitespace-nowrap"
+                      >
+                        <MessageSquarePlus className="h-3 w-3" />
+                        记回复
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          cancelReminder(entry.workItemId, entry.reminder.id)
+                        }
+                        className="px-1.5 py-1 text-[var(--text-muted)] hover:text-[var(--sem-red-text)] whitespace-nowrap"
+                      >
+                        {isDaily ? '停止催办' : '取消'}
+                      </button>
                     </>}
                     <button
                       type="button"

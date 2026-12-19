@@ -1,7 +1,7 @@
+import { Dialog } from '../common/Dialog';
 import React, { useEffect, useRef, useState } from 'react';
 import { FilePlus2, FileText, Send, Trash2, Upload } from 'lucide-react';
 import {
-  deleteFileRecord,
   getFileRecord,
   storeBrowserFile,
 } from '../../storage/idbFiles';
@@ -18,7 +18,7 @@ export function DrawerAttachmentsTab({
   item,
   onUploadFiles,
 }: DrawerAttachmentsTabProps) {
-  const { updateWorkItem, setPreviewAttachment, showNotice } = useWorkspace();
+  const { updateWorkItem, setPreviewAttachment, showNotice, removeAttachment, isReadOnlyTab } = useWorkspace();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const pairPdfInputRef = useRef<HTMLInputElement | null>(null);
   const [pairingAttId, setPairingAttId] = useState<string | null>(null);
@@ -49,19 +49,11 @@ export function DrawerAttachmentsTab({
     };
   }, [item.id, item.attachments]);
 
-  const handleRemoveAttachment = async (attId: string) => {
-    const target = item.attachments.find((a) => a.id === attId);
-    await deleteFileRecord(attId).catch(() => {});
-    if (target?.pairedPdfId) {
-      await deleteFileRecord(target.pairedPdfId).catch(() => {});
-    }
-    updateWorkItem(item.id, {
-      attachments: item.attachments.filter((a) => a.id !== attId),
-    });
-  };
+  const [removingId, setRemovingId] = useState<string | null>(null);
+  const removing = item.attachments.find(file => file.id === removingId);
 
   const handleBindPairedPdf = async (file: File | undefined) => {
-    if (!file || !pairingAttId) return;
+    if (isReadOnlyTab || !file || !pairingAttId) return;
     try {
       const pdfMeta = await storeBrowserFile(file);
       updateWorkItem(item.id, {
@@ -119,6 +111,7 @@ export function DrawerAttachmentsTab({
         />
         <button
           type="button"
+          disabled={isReadOnlyTab}
           onClick={() => fileInputRef.current?.click()}
           className="mt-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
         >
@@ -126,6 +119,20 @@ export function DrawerAttachmentsTab({
         </button>
       </div>
 
+      <Dialog open={!!removing && !isReadOnlyTab} onClose={() => setRemovingId(null)}
+        title="移除附件？" size="sm" closeLabel="关闭移除确认">
+        <div className="space-y-4 p-5 text-sm">
+          <p className="break-all">移除「{removing?.name}」{removing?.pairedPdfId ? '和配套 PDF' : ''}后，未被其他记录引用的文件会从本地删除，无法撤销。</p>
+          <div className="flex justify-end gap-4">
+            <button type="button" onClick={() => setRemovingId(null)}>取消</button>
+            <button type="button" className="rounded bg-[var(--sem-red-solid)] px-3 py-2 text-[var(--on-accent)]"
+              onClick={() => {
+                if (removing) removeAttachment(item.id, removing.id);
+                setRemovingId(null);
+              }}>确认移除</button>
+          </div>
+        </div>
+      </Dialog>
       {item.attachments.length === 0 ? (
         <p className="text-xs text-center text-[var(--text-muted)] py-3">
           暂无附件（离线存于本地 IndexedDB）
@@ -165,7 +172,7 @@ export function DrawerAttachmentsTab({
                   </div>
                 </button>
                 <div className="flex items-center gap-2 shrink-0">
-                  {isOfficeOrBinary && (
+                  {isOfficeOrBinary && !isReadOnlyTab && (
                     <button
                       type="button"
                       onClick={() => {
@@ -184,7 +191,8 @@ export function DrawerAttachmentsTab({
                   </span>
                   <button
                     type="button"
-                    onClick={() => handleRemoveAttachment(att.id)}
+                    disabled={isReadOnlyTab}
+                    onClick={() => setRemovingId(att.id)}
                     aria-label={`移除附件 ${att.name}`}
                     className="text-[var(--text-muted)] hover:text-[var(--sem-red-text)]"
                   >

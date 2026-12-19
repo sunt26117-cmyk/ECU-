@@ -1,3 +1,4 @@
+import { referencedFiles } from '../../storage/attachmentReferences';
 import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Download, FileText, Maximize2 } from 'lucide-react';
 import { useWorkspace } from '../../store/useWorkspaceStore';
@@ -31,12 +32,7 @@ function Gallery({ attachment, ...props }: OfflineFilePreviewPaneProps & { attac
   const { data } = useWorkspace();
   const [selected, setSelected] = useState(attachment.id);
   const { group, images } = useMemo(() => {
-    const groups = [
-      ...data.workItems.map(item => item.attachments),
-      ...data.decisions.map(item => item.attachments),
-      ...data.sceneGuides.map(guide => guide.docs),
-      ...(data.guideRuns ?? []).map(run => run.snapshot.docs),
-    ];
+    const { groups } = referencedFiles(data);
     const group = groups.find(files => files?.some(file => file.id === attachment.id)) ?? [attachment];
     const images = new Map<string, AttachmentMeta>();
     for (const files of [group, ...groups]) {

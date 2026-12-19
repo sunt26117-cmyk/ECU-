@@ -36,6 +36,7 @@ export function TodayView() {
     requestFocusField,
     toggleCompleteWorkItem,
     toggleFocusForDate,
+    reminderCenterOpen,
     commandPaletteOpen,
     shortcutHelpOpen,
     eveningReviewOpen,
@@ -161,6 +162,7 @@ export function TodayView() {
       if (
         e.isComposing ||
         e.keyCode === 229 ||
+        reminderCenterOpen ||
         commandPaletteOpen ||
         shortcutHelpOpen ||
         eveningReviewOpen ||
@@ -242,6 +244,7 @@ export function TodayView() {
     requestFocusField,
     toggleCompleteWorkItem,
     toggleFocusForDate,
+    reminderCenterOpen,
     commandPaletteOpen,
     shortcutHelpOpen,
     eveningReviewOpen,
@@ -312,7 +315,7 @@ export function TodayView() {
     : 0;
 
   return (
-    <div className="mx-auto w-full max-w-[1560px] px-4 sm:px-8 xl:px-12 pt-5 xl:pt-5 pb-24 md:pb-3 space-y-3">
+    <div className="@container mx-auto w-full max-w-[1560px] px-4 sm:px-8 xl:px-12 pt-5 xl:pt-5 pb-24 md:pb-3 space-y-3">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-baseline gap-3">
           <h1 className="text-2xl font-semibold">{browse ? '全部事项' : '今天'}</h1>

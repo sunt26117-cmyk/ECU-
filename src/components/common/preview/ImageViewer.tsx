@@ -87,6 +87,7 @@ export function ImageViewer({ file, source, alternatives }: ImageViewerProps) {
         <button type="button" className={button} aria-label="缩小" onClick={() => zoom(0.8)}><Minus size={15} /></button>
         <span className="w-12 text-center tabular-nums">{+(scale * 100).toFixed(1)}%</span>
         <button type="button" className={button} aria-label="放大" onClick={() => zoom(1.25)}><Plus size={15} /></button>
+        <button type="button" className={button} onClick={() => setView({ ...view, ...centered, scale: 0.5 })}>50%</button>
         <button type="button" className={button} onClick={() => setView({ ...view, ...centered, scale: 1 })}>原尺寸</button>
         <button type="button" className={button} onClick={() => setView({ ...view, ...centered, scale: null })}><Maximize size={14} />适应</button>
         <button type="button" className={button} onClick={() => setView({ ...view, ...centered, rotation: (view.rotation + 90) % 360 })}><RotateCw size={14} />旋转</button>

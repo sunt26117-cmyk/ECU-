@@ -69,7 +69,7 @@ export interface PersistenceController {
  */
 export function createPersistenceController(
   onWriteError?: (message: string) => void,
-  onCommitted?: (revision: number) => void
+  onCommitted?: (revision: number, snapshot: WorkspaceData) => void
 ): PersistenceController {
   let pendingData: WorkspaceData | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -168,7 +168,7 @@ export function createPersistenceController(
             // ignore
           }
         }
-        onCommitted?.(data.revision ?? 0);
+        onCommitted?.(data.revision ?? 0, data);
       })
       .catch(() => {
         // Keep bounded journal intact for next recovery

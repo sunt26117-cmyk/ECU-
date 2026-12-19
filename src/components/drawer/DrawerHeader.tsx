@@ -186,7 +186,7 @@ export function DrawerHeader({
             {moreMenuOpen && (
               <div
                 role="menu"
-                className="absolute right-0 top-9 z-30 w-52 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1.5 shadow-[var(--shadow-modal)] text-xs space-y-0.5"
+                className="absolute right-0 top-9 z-[var(--z-popover)] w-52 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1.5 shadow-[var(--shadow-modal)] text-xs space-y-0.5"
               >
                 {item.kind !== 'issue' ? (
                   <button
