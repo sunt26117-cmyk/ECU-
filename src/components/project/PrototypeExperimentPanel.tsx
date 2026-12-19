@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { ProjectDisclosure } from './ProjectDisclosure';
 import { Trash2 } from 'lucide-react';
 import { useWorkspace } from '../../store/useWorkspaceStore';
 import type { ProjectProfile } from '../../types/schema';
@@ -60,45 +61,38 @@ export function PrototypeExperimentPanel({ project }: PrototypeExperimentPanelPr
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-      {/* Prototype Ledger */}
-      <section className="workbench-card p-4 sm:p-5 space-y-3.5">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-[var(--text-primary)]">
-            样机台账与飞线改件履历（{projectProtos.length}）
-          </h3>
-        </div>
-
-        <form onSubmit={handleAddProto} className="grid grid-cols-2 gap-2 text-xs">
+    <div className="grid items-start grid-cols-1 lg:grid-cols-2 gap-4">
+      <ProjectDisclosure title="样机台账与飞线改件履历" count={projectProtos.length}>
+        <form onSubmit={handleAddProto} className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
           <input
             type="text"
-            value={protoVersion}
+            aria-label="版本" value={protoVersion}
             onChange={(e) => setProtoVersion(e.target.value)}
             placeholder="版本（如 B1）"
-            className="workbench-input"
+            className="min-w-0 workbench-input"
           />
           <input
             type="text"
-            value={protoSerial}
+            aria-label="编号" value={protoSerial}
             onChange={(e) => setProtoSerial(e.target.value)}
             placeholder="编号（如 E68-B1-#04）"
-            className="workbench-input"
+            className="min-w-0 workbench-input"
             required
           />
           <input
             type="text"
-            value={protoMod}
+            aria-label="改件记录" value={protoMod}
             onChange={(e) => setProtoMod(e.target.value)}
             placeholder="改件 / 飞线记录…"
-            className="workbench-input"
+            className="min-w-0 workbench-input"
           />
           <div className="flex gap-1.5">
             <input
               type="text"
-              value={protoLoc}
+              aria-label="位置或借用人" value={protoLoc}
               onChange={(e) => setProtoLoc(e.target.value)}
               placeholder="位置 / 借用人"
-              className="workbench-input flex-1"
+              className="min-w-0 workbench-input flex-1"
             />
             <button
               type="submit"
@@ -162,19 +156,8 @@ export function PrototypeExperimentPanel({ project }: PrototypeExperimentPanelPr
             ))
           )}
         </div>
-      </section>
-
-      {/* Experiment Trials Summary */}
-      <section className="workbench-card p-4 sm:p-5 space-y-3.5">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-[var(--text-primary)]">
-            关联实验验证台账（{projectExperiments.length}）
-          </h3>
-          <span className="text-xs text-[var(--text-muted)]">
-            源自各问题单的实验轮次记录
-          </span>
-        </div>
-
+      </ProjectDisclosure>
+      <ProjectDisclosure title="关联实验验证台账" count={projectExperiments.length}>
         {projectExperiments.length === 0 ? (
           <p className="py-5 text-center text-xs text-[var(--text-muted)]">
             该项目尚未在问题单中记录实验轮次；打开任意问题单抽屉的「排查」标签即可添加。
@@ -206,7 +189,7 @@ export function PrototypeExperimentPanel({ project }: PrototypeExperimentPanelPr
             ))}
           </div>
         )}
-      </section>
+      </ProjectDisclosure>
     </div>
   );
 }

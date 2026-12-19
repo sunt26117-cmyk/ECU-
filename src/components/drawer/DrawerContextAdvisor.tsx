@@ -1,3 +1,4 @@
+import { useOpenLibrary } from '../../navigation/LibraryNavigation';
 import React, { useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import type { ContextAdviceResult } from '../../engines/contextAdvisor';
@@ -7,6 +8,7 @@ interface DrawerContextAdvisorProps {
 }
 
 export function DrawerContextAdvisor({ advice }: DrawerContextAdvisorProps) {
+  const openLibrary = useOpenLibrary();
   const [advisorExpanded, setAdvisorExpanded] = useState(false);
   const [checkedAdvice, setCheckedAdvice] = useState<Record<string, boolean>>({});
 
@@ -91,7 +93,10 @@ export function DrawerContextAdvisor({ advice }: DrawerContextAdvisorProps) {
                   key={sc.id}
                   className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-2.5 space-y-1"
                 >
-                  <div className="font-medium text-[var(--text-primary)]">{sc.oneLiner}</div>
+                  <button type="button" className="text-left font-medium text-[var(--accent)] hover:underline"
+                    onClick={() => openLibrary({ kind: sc.sourceType === 'issue' ? 'history' : sc.sourceType, id: sc.id })}>
+                    {sc.oneLiner}
+                  </button>
                   <div className="text-xs text-[var(--text-muted)]">
                     {sc.project} · {sc.title}
                   </div>

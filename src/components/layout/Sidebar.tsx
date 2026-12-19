@@ -66,7 +66,7 @@ export function Sidebar() {
       {/* Desktop navigation */}
       <aside
         aria-label="主导航栏"
-        className={`workbench-rail hidden md:flex flex-col border-r border-[var(--rail-border)] bg-gradient-to-b from-[var(--rail-bg)] to-[var(--rail-bg-end)] text-[var(--rail-text)] shrink-0 transition-[width] duration-150 ${
+        className={`workbench-rail hidden md:flex flex-col border-r border-[var(--rail-border)] bg-[var(--rail-bg)] text-[var(--rail-text)] shrink-0 transition-[width] duration-150 ${
           collapsed ? 'w-[64px]' : 'w-[208px]'
         }`}
       >
@@ -78,10 +78,10 @@ export function Sidebar() {
         >
           {!collapsed && (
             <div className="min-w-0">
-              <div className="text-[15px] font-semibold tracking-tight text-[var(--rail-text)] whitespace-nowrap truncate">
+              <div className="text-base font-semibold tracking-tight text-[var(--rail-text)] whitespace-nowrap truncate">
                 ECU 工作台
               </div>
-              <div className="text-[12px] text-[var(--rail-text-subtle)] whitespace-nowrap truncate">
+              <div className="text-[13px] text-[var(--rail-text-subtle)] whitespace-nowrap truncate">
                 纯离线硬件工程版
               </div>
             </div>
@@ -116,13 +116,13 @@ export function Sidebar() {
                 aria-current={active ? 'page' : undefined}
                 className={`relative flex w-full items-center ${
                   collapsed ? 'justify-center px-2' : 'gap-2.5 px-3'
-                } min-h-10 py-2 rounded-lg text-sm transition-colors whitespace-nowrap ${
+                } min-h-10 py-2 rounded-lg text-[15px] transition-colors whitespace-nowrap ${
                   active
                     ? 'bg-[var(--rail-active)] text-[var(--rail-accent)] font-semibold'
                     : 'text-[var(--rail-text-muted)] hover:bg-[var(--rail-hover)] hover:text-[var(--rail-text)]'
                 }`}
               >
-                <Icon className="h-4 w-4 shrink-0" />
+                <Icon className="h-[18px] w-[18px] shrink-0" />
                 {!collapsed && <span className="truncate">{nav.label}</span>}
                 {nav.id === 'today' && firedCount > 0 && (
                   <span
@@ -165,14 +165,14 @@ export function Sidebar() {
             aria-label="设置与数据"
             className={`relative flex items-center ${
               collapsed ? 'w-full justify-center px-2' : 'flex-1 gap-2.5 px-3 min-w-0'
-            } py-2 rounded-lg text-[13px] text-[var(--rail-text-muted)] hover:bg-[var(--rail-hover)] hover:text-[var(--rail-text)] transition-colors whitespace-nowrap`}
+            } py-2 rounded-lg text-sm text-[var(--rail-text-muted)] hover:bg-[var(--rail-hover)] hover:text-[var(--rail-text)] transition-colors whitespace-nowrap`}
           >
             <span className="relative inline-flex shrink-0">
               <Settings className="h-4 w-4" />
               {backupOverdue && (
                 <span
                   aria-label="建议备份"
-                  className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-[var(--sem-amber-text)]"
+                  className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-[var(--rail-badge-amber)]"
                 />
               )}
             </span>
@@ -222,7 +222,7 @@ export function Sidebar() {
               type="button"
               onClick={() => handleSelectNav(nav.id)}
               aria-current={active ? 'page' : undefined}
-              className={`flex flex-col items-center gap-0.5 px-2 py-1 rounded-md text-xs whitespace-nowrap ${
+              className={`flex flex-col items-center gap-0.5 px-2 py-1 rounded-md text-[13px] whitespace-nowrap ${
                 active
                   ? 'bg-[var(--rail-active)] text-[var(--rail-accent)] font-semibold'
                   : 'text-[var(--rail-text-subtle)]'
@@ -237,12 +237,12 @@ export function Sidebar() {
           type="button"
           onClick={() => setSettingsModalOpen(true)}
           aria-label="设置与数据"
-          className="relative flex flex-col items-center gap-0.5 px-2 py-1 rounded-md text-xs text-[var(--rail-text-subtle)] whitespace-nowrap"
+          className="relative flex flex-col items-center gap-0.5 px-2 py-1 rounded-md text-[13px] text-[var(--rail-text-subtle)] whitespace-nowrap"
         >
           <Settings className="h-4 w-4" />
           <span>设置</span>
           {backupOverdue && (
-            <span className="absolute right-1.5 top-1 h-1.5 w-1.5 rounded-full bg-[var(--sem-amber-text)]" />
+            <span className="absolute right-1.5 top-1 h-1.5 w-1.5 rounded-full bg-[var(--rail-badge-amber)]" />
           )}
         </button>
       </nav>

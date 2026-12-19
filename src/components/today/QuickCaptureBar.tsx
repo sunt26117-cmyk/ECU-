@@ -1,14 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ChevronDown,
-  FileText,
-  Image as ImageIcon,
-  MoreHorizontal,
-  Moon,
-  Plus,
-  Search,
-  X,
-} from 'lucide-react';
+import { ChevronDown, FileText, Image as ImageIcon, Moon, Plus, X } from 'lucide-react';
 import { parseQuickCaptureInput } from '../../engines/reminderEngine';
 import { getProjectColorKey } from '../../engines/workspaceConfigEngine';
 import { fileToDataUrl, storeBrowserFile } from '../../storage/idbFiles';
@@ -46,25 +37,21 @@ export function QuickCaptureBar({ projectFilter, isEveningWindow }: QuickCapture
 
   const quickInputRef = useRef<HTMLInputElement | null>(null);
   const optionsRef = useRef<HTMLDivElement | null>(null);
-  const moreRef = useRef<HTMLDivElement | null>(null);
   const [quickInput, setQuickInput] = useState('');
   const [captureKind, setCaptureKind] = useState<WorkItemKind>('quickMemo');
   const [selectedProj, setSelectedProj] = useState<string>('');
   const [pastedImages, setPastedImages] = useState<PastedPreview[]>([]);
   const [optionsOpen, setOptionsOpen] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(false);
 
   useEffect(() => {
-    if (!optionsOpen && !moreOpen) return;
+    if (!optionsOpen) return;
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as Node;
       if (!optionsRef.current?.contains(target)) setOptionsOpen(false);
-      if (!moreRef.current?.contains(target)) setMoreOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setOptionsOpen(false);
-        setMoreOpen(false);
       }
     };
     document.addEventListener('pointerdown', onPointerDown);
@@ -73,10 +60,12 @@ export function QuickCaptureBar({ projectFilter, isEveningWindow }: QuickCapture
       document.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [optionsOpen, moreOpen]);
+  }, [optionsOpen]);
 
+  const lastTrigger = useRef(0);
   useEffect(() => {
-    if (quickCaptureTrigger > 0) {
+    if (quickCaptureTrigger > lastTrigger.current) {
+      lastTrigger.current = quickCaptureTrigger;
       quickInputRef.current?.focus();
       quickInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
@@ -186,7 +175,7 @@ export function QuickCaptureBar({ projectFilter, isEveningWindow }: QuickCapture
 
   return (
     <div className="space-y-2">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-5">
         <form
           onSubmit={handleQuickSubmit}
           className="workbench-card relative flex flex-1 min-w-0 items-center gap-2 px-3 py-1.5 focus-within:border-[var(--accent)] transition-colors"
@@ -249,7 +238,7 @@ export function QuickCaptureBar({ projectFilter, isEveningWindow }: QuickCapture
           </div>
 
           <div className="flex min-w-0 flex-1 items-center gap-2">
-            <Search className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+            <Plus className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
             <input
               ref={quickInputRef}
               type="text"
@@ -257,7 +246,7 @@ export function QuickCaptureBar({ projectFilter, isEveningWindow }: QuickCapture
               onChange={(e) => setQuickInput(e.target.value)}
               onPaste={handlePaste}
               aria-label="极速录入或搜索"
-              placeholder="记一件事，回车保存"
+              placeholder="快速录入，回车保存"
               className="flex-1 min-w-0 bg-transparent py-1 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
             />
           </div>
@@ -280,49 +269,23 @@ export function QuickCaptureBar({ projectFilter, isEveningWindow }: QuickCapture
           ) : null}
         </form>
 
-        <div className="relative shrink-0" ref={moreRef}>
+        <div className="flex shrink-0 items-center gap-3 text-sm text-[var(--text-secondary)]">
           <button
             type="button"
-            aria-label="更多操作"
-            aria-haspopup="menu"
-            aria-expanded={moreOpen}
-            onClick={() => setMoreOpen((open) => !open)}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+            onClick={() => setMeetingModalOpen(true)}
+            className="flex items-center gap-1.5 py-2 hover:text-[var(--accent)]"
           >
-            <MoreHorizontal className="h-4 w-4" />
+            <FileText size={16} />
+            会议记录
           </button>
-          {moreOpen && (
-            <div
-              role="menu"
-              aria-label="更多操作"
-              className="absolute right-0 top-full z-30 mt-1 w-44 rounded-lg border border-[var(--border-control)] bg-[var(--bg-surface)] p-1 shadow-lg"
-            >
-              <button
-                role="menuitem"
-                type="button"
-                onClick={() => {
-                  setMoreOpen(false);
-                  setMeetingModalOpen(true);
-                }}
-                className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
-              >
-                <FileText className="h-3.5 w-3.5" />
-                会议记录
-              </button>
-              <button
-                role="menuitem"
-                type="button"
-                onClick={() => {
-                  setMoreOpen(false);
-                  setEveningReviewOpen(true);
-                }}
-                className={`flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs hover:bg-[var(--bg-hover)] ${isEveningWindow ? 'text-[var(--accent)]' : 'text-[var(--text-secondary)]'}`}
-              >
-                <Moon className="h-3.5 w-3.5" />
-                下班核查
-              </button>
-            </div>
-          )}
+          <button
+            type="button"
+            onClick={() => setEveningReviewOpen(true)}
+            className={`flex items-center gap-1.5 py-2 hover:text-[var(--accent)] ${isEveningWindow ? 'text-[var(--accent)]' : ''}`}
+          >
+            <Moon size={16} />
+            下班核查
+          </button>
         </div>
       </div>
 

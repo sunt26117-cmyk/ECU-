@@ -132,9 +132,9 @@ function normalizeLoadedWorkspace(ws: WorkspaceData): WorkspaceData {
   const cleanedContacts = sanitizeLegacyContactPlaceholders(ws.contacts);
   const withContacts =
     cleanedContacts === ws.contacts ? ws : { ...ws, contacts: cleanedContacts };
-  const principles = withContacts.principles.filter((item) => !isRetiredRecommendation(item));
+  const principles = (withContacts.principles ?? []).filter((item) => !isRetiredRecommendation(item));
   const withoutRetiredBooks =
-    principles.length === withContacts.principles.length
+    principles.length === withContacts.principles?.length
       ? withContacts
       : { ...withContacts, principles };
   return reconcileLegacyCompletedLinks(sanitizeGuideRuns(withoutRetiredBooks));
@@ -376,6 +376,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     Array<{ updater: (prev: WorkspaceData) => WorkspaceData; immediate: boolean }>
   >([]);
 
+  // Workspace replacement must discard any cached form belonging to the previous dataset.
+  const [workspaceGeneration, setWorkspaceGeneration] = useState(0);
   const [activeTab, setActiveTabState] = useState<NavTab>('today');
   const [lastLibraryTab, setLastLibraryTab] = useState<LibraryTab>(() => {
     try {
@@ -784,7 +786,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     const urgentCount = firedReminders.filter(
       (f) => f.reminder.level === 'urgent'
     ).length;
-    const baseTitle = 'ECU 硬件工程工作台 V27';
+    const baseTitle = 'ECU 硬件工程工作台 V28';
     if (urgentCount === 0) {
       document.title = baseTitle;
       return;
@@ -2522,6 +2524,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       setData(nextData);
       dataRef.current = nextData;
       setMigrationPreview(null);
+      setWorkspaceGeneration(value => value + 1);
       showNotice('旧版数据无损迁移完成，原始快照已自动备份下载。');
     } catch (err) {
       persistenceRef.current.flushNow(prevSnapshot);
@@ -2534,6 +2537,10 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const importJsonFile = useCallback(
     async (file: File) => {
+      if (isReadOnlyRef.current) {
+        showNotice('当前窗口处于只读保护模式，请接管编辑权后再导入', 'warning');
+        return;
+      }
       const text = await file.text();
       let parsed: unknown;
       try {
@@ -2556,7 +2563,12 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         const { attachmentsData: _discard, ...cleanData } = v26;
         void _discard;
         const normalizedBackup = normalizeLoadedWorkspace(cleanData);
+        setSelectedItemId(null);
+        setCompletionPrompt(null);
+        setPrefillExperienceSource(null);
+        setPreviewAttachment(null);
         commitData(() => normalizedBackup, true);
+        setWorkspaceGeneration(value => value + 1);
         setSettingsModalOpen(false);
         showNotice(
           `已恢复 V26 备份（${normalizedBackup.workItems.length} 条事项${
@@ -2647,6 +2659,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const resetDemoData = useCallback(() => {
     const fresh = createDemoSeedData();
     commitData(() => fresh, true);
+    setWorkspaceGeneration(value => value + 1);
     setSelectedItemId(null);
     showNotice('已恢复默认示例数据');
   }, [commitData, showNotice]);
@@ -2666,6 +2679,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       };
       dataRef.current = fresh;
       setData(fresh);
+      setWorkspaceGeneration(value => value + 1);
       persistenceRef.current.flushNow(fresh);
       setSelectedItemId(null);
       setCompletionPrompt(null);
@@ -2903,7 +2917,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <WorkspaceContext.Provider value={value}>
-      {children}
+      <React.Fragment key={workspaceGeneration}>{children}</React.Fragment>
     </WorkspaceContext.Provider>
   );
 }

@@ -32,7 +32,7 @@ def exercise(page, base, migrate):
     capture("验收任务27")
     page.wait_for_timeout(1000)
     page.goto(base)
-    hit("全部事项")
+    page.get_by_role("button", name="全部事项").first.click()
     page.get_by_label("搜索事项").fill("验收任务27")
     page.get_by_role("button", name="设为当前重点 验收任务27").click()
     page.get_by_text("当前重点", exact=True).wait_for()
@@ -48,12 +48,15 @@ def exercise(page, base, migrate):
     third = page.locator(".gate-current [data-vmodel-check-id]").nth(2).bounding_box()
     assert third and third["y"] + third["height"] <= 768
     draft = page.locator('.gate-current input[placeholder*="新增门禁"]')
+    hit("新增检查项")
     draft.fill("草稿验证")
     for _ in range(3):
         hit("下一阶段")
         hit("上一阶段")
     hit("查看全景")
     hit("返回检查")
+    hit("成果")
+    hit("项目")
     assert draft.input_value() == "草稿验证"
     main = page.locator("main").first
     assert main.evaluate("e=>e.scrollTop") == 0
@@ -72,18 +75,35 @@ def exercise(page, base, migrate):
     hit("知识库")
     hit("流程与指南")
     page.get_by_text("继续上次执行", exact=False).first.click()
-    steps = page.locator('nav[aria-label="执行步骤目录"] button')
-    assert "已完成" in steps.first.get_attribute("aria-label")
-    assert steps.nth(1).get_attribute("aria-current") == "step"
+    steps = page.get_by_label("执行步骤目录")
+    assert "✓" in steps.locator("option").first.inner_text()
+    assert steps.input_value() == "1"
     hit("项目")
     hit("V 模型门禁")
     stage.click()
     hit("显示全部")
     assert "AP-277" in page.locator(".gate-current").inner_text()
-    for width in (1920, 1280, 390):
+    for width in (1440, 1920, 2560):
         page.set_viewport_size({"width": width, "height": 844})
         page.wait_for_timeout(200)
         assert main.evaluate("e=>e.clientWidth >= e.scrollWidth"), width
+    hit("今天")
+    hit("暂停并切换")
+    page.get_by_label("当前现场").fill("已测完第一组")
+    page.get_by_label("回来第一步").fill("复测第二组")
+    hit("保存并切换")
+    page.get_by_role("button", name="恢复工作", exact=True).first.click()
+    assert "复测第二组" in main.inner_text()
+    page.keyboard.press("Control+k")
+    finder = page.locator('[role="dialog"] input').first
+    finder.fill("低温冷启动")
+    page.get_by_role("button", name="经验", exact=False).filter(visible=True).last.click()
+    main.get_by_role("heading", name="低温冷启动", exact=False).wait_for()
+    page.get_by_text("历史问题 (",exact=False).filter(visible=True).first.click()
+    page.get_by_label("搜索知识库").fill("测试筛选")
+    hit("今天")
+    hit("知识库")
+    assert page.get_by_label("搜索知识库").input_value() == "测试筛选"
     assert not errors and not external, (errors, external)
 
 
@@ -99,7 +119,7 @@ if __name__ == "__main__":
             try:
                 tab = browser.new_page(viewport={"width": 1440, "height": 768})
                 exercise(tab, f"http://127.0.0.1:{server.server_port}/", len(sys.argv) > 1)
-                print("V27 smoke passed")
+                print("V28 smoke passed")
             finally:
                 browser.close()
                 server.shutdown()

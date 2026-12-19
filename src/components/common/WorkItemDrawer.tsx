@@ -55,6 +55,7 @@ export function WorkItemDrawer() {
   // Reset highlight & secondary attributes fold when switching items
   useEffect(() => {
     setHighlightVerify(false);
+    setInnerTab('detail');
     setMoreMetaOpen(false);
   }, [selectedItemId]);
 
@@ -356,7 +357,7 @@ export function WorkItemDrawer() {
         </div>
 
         {/* 8. Silent Collapsed Context Advisor Bar */}
-        <DrawerContextAdvisor advice={advice} />
+        <DrawerContextAdvisor key={item.id} advice={advice} />
 
         {/* 9. Progress Log Stream */}
         <DrawerLogsSection item={item} />

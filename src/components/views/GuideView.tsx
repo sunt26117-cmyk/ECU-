@@ -1,3 +1,4 @@
+import { useLibraryTarget } from '../../navigation/LibraryNavigation';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
@@ -22,10 +23,6 @@ import { GuideSteps } from '../guide/GuideSteps';
 
 type GuideTab = 'center' | 'contacts';
 
-let lastGuideTab: GuideTab = 'center';
-let lastGuideId = '';
-let lastProjectId = '';
-let lastRunChoices: Record<string, string | null> = {};
 
 function countDone(run: GuideRun) {
   return run.steps.filter((step) => step.done).length;
@@ -47,43 +44,14 @@ export function GuideView() {
     showNotice,
   } = useWorkspace();
 
-  const [tab, setTab] = useState<GuideTab>(() => {
-    const pending = (window as unknown as { __ECU_PENDING_GUIDE_TAB__?: string })
-      .__ECU_PENDING_GUIDE_TAB__;
-    if (pending === 'contacts') {
-      delete (window as unknown as { __ECU_PENDING_GUIDE_TAB__?: string })
-        .__ECU_PENDING_GUIDE_TAB__;
-      return 'contacts';
-    }
-    return lastGuideTab;
-  });
-
-  useEffect(() => {
-    const onOpenTab = (e: Event) => {
-      const detail = (e as CustomEvent<string>).detail;
-      if (detail === 'contacts' || detail === 'center') {
-        delete (window as unknown as { __ECU_PENDING_GUIDE_TAB__?: string })
-          .__ECU_PENDING_GUIDE_TAB__;
-        setContactRole('');
-        setTab(detail);
-      }
-    };
-    window.addEventListener('ecu:open-guide-tab', onOpenTab);
-    return () => window.removeEventListener('ecu:open-guide-tab', onOpenTab);
-  }, []);
+  const [tab, setTab] = useState<GuideTab>('center');
   const [query, setQuery] = useState('');
-  const [selectedGuideId, setSelectedGuideId] = useState(lastGuideId);
-  const [projectId, setProjectId] = useState(lastProjectId);
-  const [runChoices, setRunChoices] = useState(lastRunChoices);
+  const [selectedGuideId, setSelectedGuideId] = useState('');
+  const [projectId, setProjectId] = useState('');
+  const [runChoices, setRunChoices] = useState<Record<string, string | null>>({});
   const [selectedDocId, setSelectedDocId] = useState<string | null>(null);
   const [contactRole, setContactRole] = useState('');
 
-  useEffect(() => {
-    lastGuideTab = tab;
-    lastGuideId = selectedGuideId;
-    lastProjectId = projectId;
-    lastRunChoices = runChoices;
-  }, [tab, selectedGuideId, projectId, runChoices]);
 
   // Add / Edit guide form
   const [editingGuideMode, setEditingGuideMode] = useState<'none' | 'create' | 'edit'>('none');
@@ -139,12 +107,20 @@ export function GuideView() {
   const normalizedQuery = query.trim().toLowerCase();
   const filteredGuides = [...data.sceneGuides, ...archivedGuides].filter((guide) =>
     !normalizedQuery ||
-    [guide.title, guide.purpose, ...guide.keywords, ...guide.docs.map((doc) => doc.name)]
-      .some((value) => value.toLowerCase().includes(normalizedQuery))
+    [guide.title, guide.purpose, guide.inputsNeeded, guide.outputsExpected, ...guide.steps, ...guide.whoToInvolve, ...guide.commonPitfalls, ...guide.keywords, ...guide.docs.map((doc) => doc.name)]
+      .some((value) => value?.toLowerCase().includes(normalizedQuery))
   );
 
   const currentGuide =
     filteredGuides.find((guide) => guide.id === selectedGuideId) ?? filteredGuides[0];
+  const directory = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const list = directory.current;
+    const row = list?.querySelector<HTMLElement>('[aria-current="true"]');
+    if (!list || !row) return;
+    const offset = row.getBoundingClientRect().top - list.getBoundingClientRect().top;
+    if (offset < 0 || offset + row.offsetHeight > list.clientHeight) list.scrollTop += offset - 8;
+  }, [tab, currentGuide?.id, normalizedQuery]);
   const liveGuide = data.sceneGuides.find((guide) => guide.id === currentGuide?.id);
   const runs = currentGuide ? runsByGuide.get(currentGuide.id) ?? [] : [];
   const resumeRun = runs.find((run) => !run.completedAt) ?? runs[0];
@@ -160,6 +136,22 @@ export function GuideView() {
     setRunChoices((previous) => ({ ...previous, [runChoiceKey]: id }));
     setSelectedDocId(null);
   };
+
+  const [sorting, setSorting] = useState(false);
+  useLibraryTarget('guide', target => {
+    if (target.kind === 'contacts') {
+      setContactRole('');
+      setTab('contacts');
+      return;
+    }
+    const { id } = target;
+    setTab('center');
+    setEditingGuideMode('none');
+    setQuery('');
+    setSelectedGuideId(id);
+    setSelectedDocId(null);
+    setRunChoices(previous => ({...previous, [JSON.stringify([project?.id, id])]: null}));
+  });
 
   const startRun = () => {
     if (!project || !liveGuide?.steps.length) return;
@@ -361,7 +353,7 @@ export function GuideView() {
 
   return (
     <div className="mx-auto w-full max-w-[1680px] px-4 sm:px-7 xl:px-10 py-5 pb-20 md:pb-8 space-y-4">
-      <LibraryHeader subtitle="离线 SOP 流程、参考文档实时预览与跨部门协作地图" />
+      <LibraryHeader />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div
@@ -405,21 +397,6 @@ export function GuideView() {
           : 'lg:grid-cols-[15rem_minmax(0,1fr)]'}`}>
           <aside className="self-stretch border-b lg:border-b-0 lg:border-r border-[var(--border-hairline)] flex flex-col bg-[var(--bg-canvas)]/55">
             <div className="p-3 border-b border-[var(--border-hairline)] space-y-2">
-              <label className="block space-y-1">
-                <span className="text-xs font-medium text-[var(--text-secondary)]">执行项目</span>
-                <select
-                  className="workbench-select"
-                  value={project?.id ?? ''}
-                  onChange={(event) => {
-                    setProjectId(event.target.value);
-                    setSelectedDocId(null);
-                  }}
-                  disabled={!data.projects.length}
-                >
-                  {data.projects.length === 0 && <option value="">暂无项目</option>}
-                  {data.projects.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
-                </select>
-              </label>
               <div className="relative">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
                 <input
@@ -433,17 +410,18 @@ export function GuideView() {
               <button
                 type="button"
                 onClick={openCreateGuide}
-                className="flex w-full items-center justify-center gap-1 rounded-lg bg-[var(--accent-solid)] px-3 py-1.5 text-xs font-medium text-[var(--on-accent)] hover:brightness-[0.92]"
+                className={`inline-flex items-center gap-1 whitespace-nowrap ${secondaryButton}`}
               >
                 <Plus className="h-3.5 w-3.5" />
-                新建工作流程
+                新建流程
               </button>
+              {!normalizedQuery && <button type="button" aria-pressed={sorting} className="ml-3 text-xs" onClick={() => setSorting(!sorting)}>{sorting ? '完成排序' : '排序'}</button>}
             </div>
 
-            <div className="flex-1 overflow-y-auto p-2 space-y-0.5 max-h-[320px] lg:max-h-[580px]">
+            <div ref={directory} className="flex-1 overflow-y-auto p-2 space-y-0.5 max-h-36 lg:max-h-[52vh]">
               {filteredGuides.map((g, idx) => {
                 const isSelected = currentGuide?.id === g.id && editingGuideMode !== 'create';
-                const canReorder = !normalizedQuery && liveGuideIds.has(g.id);
+                const canReorder = sorting && !normalizedQuery && liveGuideIds.has(g.id);
                 const guideRuns = runsByGuide.get(g.id) ?? [];
                 const directoryRun = guideRuns.find((run) => run.id === runChoices[JSON.stringify([project?.id, g.id])])
                   ?? guideRuns.find((run) => !run.completedAt) ?? guideRuns[0];
@@ -467,7 +445,7 @@ export function GuideView() {
                       className="flex flex-1 items-center justify-between gap-1.5 min-w-0 text-left text-sm py-1"
                     >
                       <span className="min-w-0">
-                        <span className="block truncate">{g.title}</span>
+                        <span className="block [overflow-wrap:anywhere]">{g.title}</span>
                         {directoryRun && (
                           <span className="block text-xs text-[var(--text-muted)]">
                             {directoryRun.completedAt ? '已完成' : '进行中'} · {countDone(directoryRun)}/{directoryRun.steps.length} 步
@@ -477,7 +455,7 @@ export function GuideView() {
                     </button>
 
                     {canReorder && (
-                      <div className="flex items-center opacity-0 group-hover:opacity-100 focus-within:opacity-100 shrink-0">
+                      <div className="flex items-center shrink-0">
                         <button
                           type="button"
                           disabled={idx === 0}
@@ -504,7 +482,7 @@ export function GuideView() {
             </div>
           </aside>
 
-          <div className="@container min-w-0 space-y-4 p-4 sm:p-6">
+          <div className="@container [overflow-wrap:anywhere] min-w-0 space-y-4 p-4 sm:p-6">
             {editingGuideMode !== 'none' ? (
               <form onSubmit={handleSaveGuide} className="space-y-3 text-xs">
                 <div className="flex items-center justify-between border-b border-[var(--border-hairline)] pb-2.5">
@@ -640,10 +618,25 @@ export function GuideView() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+              <label className="flex items-center gap-2 whitespace-nowrap">
+                <span className="text-xs font-medium text-[var(--text-secondary)]">执行项目</span>
+                <select
+                  className="workbench-select !w-auto max-w-40"
+                  value={project?.id ?? ''}
+                  onChange={(event) => {
+                    setProjectId(event.target.value);
+                    setSelectedDocId(null);
+                  }}
+                  disabled={!data.projects.length}
+                >
+                  {data.projects.length === 0 && <option value="">暂无项目</option>}
+                  {data.projects.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+                </select>
+              </label>
                   {activeRun && (
                     <>
                       <span role="status" className="text-sm font-semibold text-[var(--text-primary)]">
-                        {project?.name} · {activeRun.completedAt ? '已完成' : '进行中'} · {countDone(activeRun)}/{activeRun.steps.length} 步
+                        {activeRun.completedAt ? '已完成' : '进行中'} · {countDone(activeRun)}/{activeRun.steps.length} 步
                       </span>
                       {liveGuide && (
                         <button type="button" className={secondaryButton} onClick={() => openRun(null)}>查看模板</button>
@@ -655,7 +648,7 @@ export function GuideView() {
                       {resumeRun.completedAt ? '查看上次执行' : '继续上次执行'} · {countDone(resumeRun)}/{resumeRun.steps.length}
                     </button>
                   )}
-                  {liveGuide && liveGuide.steps.length > 0 && (
+                  {!activeRun && liveGuide && liveGuide.steps.length > 0 && (
                     <button
                       type="button"
                       className={resumeRun ? secondaryButton : primaryButton}
@@ -684,7 +677,7 @@ export function GuideView() {
                   )}
                 </div>
 
-                <GuideSteps
+                <GuideSteps key={activeRun?.id ?? displayedGuide.id}
                   guide={displayedGuide}
                   run={activeRun}
                   onBrowseStep={browseStep}
@@ -696,11 +689,9 @@ export function GuideView() {
                 />
 
                 {/* Dual-Bound Reference Docs Section */}
-                <div className="border-t border-[var(--border-hairline)] pt-3 space-y-2">
+                <details key={"documents-" + displayedGuide.id} className="border-t border-[var(--border-hairline)] pt-3 space-y-2">
+                  <summary className="cursor-pointer text-sm font-medium">关联离线参考文档 / SOP（{displayedGuide.docs.length}）</summary>
                   <div className="flex items-center justify-between gap-2">
-                    <div className="text-xs font-semibold text-[var(--text-primary)]">
-                      关联离线参考文档 / SOP（{displayedGuide.docs.length}）
-                    </div>
                     {!activeRun && liveGuide && (
                       <>
                         <input
@@ -819,7 +810,7 @@ export function GuideView() {
                       })}
                     </div>
                   )}
-                </div>
+                </details>
               </>
             ) : (
               <p className="py-12 text-center text-xs text-[var(--text-muted)]">

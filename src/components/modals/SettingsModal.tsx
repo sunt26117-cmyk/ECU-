@@ -291,7 +291,7 @@ export function SettingsModal() {
               <div>
                 <div className="font-medium text-[var(--text-primary)]">界面主题</div>
                 <div className="text-xs text-[var(--text-muted)]">
-                  亮色深岩侧栏 + 分层冷灰卡片 / 深色深邃蓝灰护眼层次
+                  亮色使用冷灰背景和白色工作区，深色使用蓝灰工作区
                 </div>
               </div>
               <button
@@ -566,10 +566,10 @@ export function SettingsModal() {
             <section className="rounded-lg border border-[var(--accent)]/25 bg-[var(--bg-active)]/50 p-4 space-y-2.5">
               <div>
                 <h3 className="t-section">
-                  下载本软件离线单文件（V27 HTML）
+                  下载本软件离线单文件（V28 HTML）
                 </h3>
                 <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
-                  下载单个 HTML 文件到本地电脑，无需安装、无需联网，直接用 Chrome / Edge 双击即可 100% 离线长期使用，并支持无损导入 V12–V25 旧备份。
+                  下载后用 Chrome 或 Edge 打开，即可在电脑上离线使用。可通过下方的 JSON 备份迁移数据。
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -642,7 +642,7 @@ export function SettingsModal() {
                 className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-control)] px-3.5 py-2 text-[var(--text-primary)] hover:bg-[var(--bg-hover)] whitespace-nowrap"
               >
                 <Upload className="h-3.5 w-3.5" />
-                导入 V12–V27 JSON 备份
+                导入 V12–V28 JSON 备份
               </button>
             </div>
 

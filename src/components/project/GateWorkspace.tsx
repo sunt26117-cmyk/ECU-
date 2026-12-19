@@ -23,12 +23,14 @@ export function GateWorkspace({ onSelectStage, ...props }: Props) {
   useLayoutEffect(() => {
     const container = pane.current;
     if (!container) return;
+    if (overview) return;
     container.scrollTop = offsets.current.get(selectedStageId) ?? 0;
     const parent = container.closest('main');
     if (parent) parent.scrollTop = 0;
-    container.parentElement
-      ?.querySelector('[aria-current="step"]')
-      ?.scrollIntoView({ block: 'nearest' });
+    container.parentElement?.querySelector('[aria-current="step"]')?.scrollIntoView({ block: 'nearest' });
+    return () => {
+      offsets.current.set(selectedStageId, container.scrollTop);
+    };
   }, [selectedStageId, overview]);
 
   function choose(id: string) {
@@ -53,14 +55,11 @@ export function GateWorkspace({ onSelectStage, ...props }: Props) {
             </option>
           ))}
         </select>
-        <h2 className="hidden lg:block text-lg font-semibold">
-          {overview ? 'V 模型全景' : '阶段检查'}
-        </h2>
+        <h2 className="hidden lg:block text-lg font-semibold">{overview ? 'V 模型全景' : '阶段检查'}</h2>
         <button
           className="ml-auto flex items-center gap-1 text-[var(--accent)]"
           onClick={() => {
-            if (!overview && pane.current)
-              offsets.current.set(selectedStageId, pane.current.scrollTop);
+            if (!overview && pane.current) offsets.current.set(selectedStageId, pane.current.scrollTop);
             setOverview(!overview);
           }}
         >
@@ -101,7 +100,7 @@ export function GateWorkspace({ onSelectStage, ...props }: Props) {
         />
       )}
       <div hidden={overview}>
-        <div className="grid lg:grid-cols-[210px_minmax(0,1fr)] h-[max(350px,calc(100dvh-250px))] lg:h-[max(330px,calc(100dvh-206px))] border-t border-[var(--border-hairline)]">
+        <div className="grid lg:grid-cols-[210px_minmax(0,1fr)] h-[max(350px,calc(100dvh-250px))] lg:h-[max(330px,calc(100dvh-224px))] border-t border-[var(--border-hairline)]">
           <nav
             aria-label="检查阶段"
             className="hidden lg:block min-h-0 overflow-y-auto border-r border-[var(--border-hairline)] pt-3 pr-3"
@@ -123,7 +122,11 @@ export function GateWorkspace({ onSelectStage, ...props }: Props) {
                 >
                   {labels[i]}
                   <span className="text-xs font-mono-num text-[var(--text-muted)]">
-                    {stats.resolved}/{stats.total}
+                    {stats.total
+                      ? stats.total === stats.resolved
+                        ? '已闭环'
+                        : `待 ${stats.total - stats.resolved}`
+                      : '—'}
                   </span>
                 </button>
               );
@@ -131,6 +134,9 @@ export function GateWorkspace({ onSelectStage, ...props }: Props) {
           </nav>
           <div
             ref={pane}
+            onScroll={(event) => {
+              if (!overview) offsets.current.set(selectedStageId, event.currentTarget.scrollTop);
+            }}
             className="min-h-0 min-w-0 overflow-y-auto overscroll-contain lg:pl-6 pt-4 pr-2"
           >
             {stages

@@ -1,3 +1,5 @@
+import { ReaderEmpty, ReaderLayout } from '../knowledge/ReaderLayout';
+import { useLibraryTarget } from '../../navigation/LibraryNavigation';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pin, Plus, Search } from 'lucide-react';
 import {
@@ -78,6 +80,22 @@ export function KnowledgeView() {
   const [noteCat, setNoteCat] = useState('调试记录');
   const [noteContent, setNoteContent] = useState('');
 
+  const [experienceTarget, setExperienceTarget] = useState<{id: string; key: number}>({id: '', key: 0});
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  useLibraryTarget('knowledge', ({kind, id}) => {
+    setSearch('');
+    setProjectFilter('');
+    setDomainFilter('');
+    setFiltersOpen(false);
+    setEdrFormOpen(false);
+    setNoteFormOpen(false);
+    if (kind === 'experience') setExperienceTarget(previous => ({id, key: previous.key + 1}));
+    if (kind === 'decision') setSelectedDecisionId(id);
+    if (kind === 'note') setSelectedNoteId(id);
+    if (kind === 'history') setSelectedIssueId(id);
+    setTab(kind === 'decision' ? 'edr' : kind === 'note' ? 'notes' : kind);
+  });
+
   const q = search.trim().toLowerCase();
 
   const matchesScope = (project: string, domain: string) =>
@@ -98,7 +116,7 @@ export function KnowledgeView() {
     issue.kind === 'issue' && issue.status === '已关闭' &&
     matchesScope(issue.project, issue.category) &&
     matchesQuery(issue.id, issue.title, issue.project, issue.category, issue.rootCause,
-      issue.correctiveAction, issue.verificationEvidence)
+      issue.closeConclusion, issue.symptom, issue.description, issue.correctiveAction, issue.verificationEvidence)
   );
 
   const selectedDecision = filteredDecisions.find((d) => d.id === selectedDecisionId) ?? filteredDecisions[0];
@@ -200,6 +218,32 @@ export function KnowledgeView() {
       <LibraryHeader />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            aria-label="搜索知识库"
+            placeholder="搜索标题、器件或关键词"
+            className="workbench-input !w-56 !pl-8 !py-1.5"
+          />
+          </div>
+          <button type="button" aria-expanded={filtersOpen} className={actionClass} onClick={() => setFiltersOpen(!filtersOpen)}>
+            {[projectFilter, domainFilter].filter(Boolean).join(' · ') || '筛选'}
+          </button>
+          {filtersOpen && <>
+          <select aria-label="筛选项目" value={projectFilter} onChange={(event) => setProjectFilter(event.target.value)} className="workbench-select !w-auto">
+            <option value="">所有项目</option>
+            {projectOptions.map((project) => <option key={project}>{project}</option>)}
+          </select>
+          <select aria-label="筛选领域" value={domainFilter} onChange={(event) => setDomainFilter(event.target.value)} className="workbench-select !w-auto">
+            <option value="">所有领域</option>
+            {domainOptions.map((domain) => <option key={domain}>{domain}</option>)}
+          </select>
+          </>}
+        </div>
         <div
           role="tablist"
           aria-label="知识库子分类"
@@ -236,27 +280,7 @@ export function KnowledgeView() {
           ))}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            aria-label="搜索知识库"
-            placeholder="搜索标题、器件或关键词"
-            className="workbench-input !w-56 !pl-8 !py-1.5"
-          />
-          </div>
-          <select aria-label="筛选项目" value={projectFilter} onChange={(event) => setProjectFilter(event.target.value)} className="workbench-select !w-auto">
-            <option value="">所有项目</option>
-            {projectOptions.map((project) => <option key={project}>{project}</option>)}
-          </select>
-          <select aria-label="筛选领域" value={domainFilter} onChange={(event) => setDomainFilter(event.target.value)} className="workbench-select !w-auto">
-            <option value="">所有领域</option>
-            {domainOptions.map((domain) => <option key={domain}>{domain}</option>)}
-          </select>
-        </div>
+
       </div>
 
       {/* TAB 1: Engineering Decision Records (EDR) */}
@@ -377,15 +401,14 @@ export function KnowledgeView() {
                     </div>
                     <h2 className="mt-1 text-lg font-semibold text-[var(--text-primary)]">{selectedDecision.title}</h2>
                   </div>
+                  <details className="text-xs">
+                    <summary className="cursor-pointer py-2">管理</summary>
                   <div className="flex items-center gap-2">
                     <button type="button" className={actionClass} onClick={() => openEditEdr(selectedDecision)}>编辑</button>
                     <button type="button" className={actionClass} onClick={() => deleteDecision(selectedDecision.id)}>删除</button>
                   </div>
+                  </details>
                 </header>
-                <div className="rounded-lg bg-[var(--accent-soft)] p-4">
-                  <h3 className="text-xs font-semibold text-[var(--accent)]">最终选择</h3>
-                  <p className="mt-1 whitespace-pre-wrap text-base font-medium leading-relaxed">{selectedDecision.finalDecision || '暂无结论'}</p>
-                </div>
                 {(selectedDecision.decisiveEvidence || selectedDecision.rationaleAndApprovers) && (
                   <div>
                     <h3 className="text-xs font-semibold text-[var(--text-muted)]">决定性依据</h3>
@@ -393,8 +416,9 @@ export function KnowledgeView() {
                   </div>
                 )}
                 <details className="border-t border-[var(--border-hairline)] pt-3">
-                  <summary className="cursor-pointer text-sm font-medium">备选方案、完整依据与附件</summary>
+                  <summary className="cursor-pointer text-sm font-medium">完整决策、备选方案与附件</summary>
                   <div className="mt-3 space-y-3 text-sm leading-relaxed text-[var(--text-secondary)]">
+                    <p className="whitespace-pre-wrap"><strong>最终选择 </strong>{selectedDecision.finalDecision || '暂无结论'}</p>
                     <p className="whitespace-pre-wrap"><strong>其他方案与取舍 </strong>{selectedDecision.alternativesRejected || '暂无记录'}</p>
                     <p className="whitespace-pre-wrap"><strong>依据与确认人 </strong>{selectedDecision.rationaleAndApprovers || '暂无记录'}</p>
                     {selectedDecision.attachments?.length > 0 && <ul className="list-disc pl-5">
@@ -413,7 +437,7 @@ export function KnowledgeView() {
         </div>
       )}
 
-      {tab === 'experience' && <ExperienceTabPanel searchQuery={search} projectFilter={projectFilter} domainFilter={domainFilter} />}
+      {tab === 'experience' && <ExperienceTabPanel key={experienceTarget.key} selectedId={experienceTarget.id} setSelectedId={id => setExperienceTarget(previous => ({...previous, id}))} searchQuery={search} projectFilter={projectFilter} domainFilter={domainFilter} />}
 
       {tab === 'notes' && (
         <div className="space-y-4">
@@ -498,7 +522,7 @@ export function KnowledgeView() {
 
           {selectedNote ? (
             <ReaderLayout label="快速笔记结果" results={filteredNotes.map((note) => ({
-              id: note.id, title: note.title, scope: [note.project, note.category].join(' · '), summary: note.content,
+              id: note.id, title: note.title, scope: [note.project, note.updatedAt.slice(0,10)].join(' · '), summary: note.content || note.title,
             }))} activeId={selectedNote.id} onSelect={setSelectedNoteId}>
               <article key={selectedNote.id} className="workbench-card min-w-0 p-5 sm:p-7 space-y-4">
                 <header className="flex flex-wrap items-start justify-between gap-3">
@@ -506,6 +530,8 @@ export function KnowledgeView() {
                     <p className="text-xs text-[var(--text-muted)]">{selectedNote.project} · {selectedNote.category} · {selectedNote.updatedAt.slice(0, 10)}</p>
                     <h2 className="mt-1 text-lg font-semibold text-[var(--text-primary)]">{selectedNote.title}</h2>
                   </div>
+                  <details className="text-xs">
+                    <summary className="cursor-pointer py-2">管理</summary>
                   <div className="flex flex-wrap gap-2">
                     <button type="button" className={actionClass} onClick={() => upsertNote({ ...selectedNote, pinned: !selectedNote.pinned })}>
                       <Pin className="h-3.5 w-3.5" /> {selectedNote.pinned ? '取消置顶' : '置顶'}
@@ -513,8 +539,12 @@ export function KnowledgeView() {
                     <button type="button" className={actionClass} onClick={() => openEditNote(selectedNote)}>编辑</button>
                     <button type="button" className={actionClass} onClick={() => deleteNote(selectedNote.id)}>删除</button>
                   </div>
+                  </details>
                 </header>
-                <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-[var(--text-secondary)]">{selectedNote.content}</p>
+                <details>
+                  <summary className="cursor-pointer text-sm font-medium">笔记全文</summary>
+                  <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-[var(--text-secondary)]">{selectedNote.content}</p>
+                </details>
               </article>
             </ReaderLayout>
           ) : <ReaderEmpty text="暂无匹配的笔记。" />}
@@ -524,7 +554,7 @@ export function KnowledgeView() {
       {tab === 'history' && (selectedIssue ? (
         <ReaderLayout label="历史问题结果" results={closedIssues.map((issue) => ({
           id: issue.id, title: issue.title, scope: [issue.project, issue.category].join(' · '),
-          summary: issue.correctiveAction || issue.rootCause,
+          summary: issue.closeConclusion || issue.symptom || issue.title,
         }))} activeId={selectedIssue.id} onSelect={setSelectedIssueId}>
           <article key={selectedIssue.id} className="workbench-card min-w-0 p-5 sm:p-7 space-y-4">
             <p className="text-xs text-[var(--text-muted)]">
@@ -533,8 +563,11 @@ export function KnowledgeView() {
             <h2 className="text-lg font-semibold text-[var(--text-primary)]">{selectedIssue.title}</h2>
             {selectedIssue.correctiveAction && <p className="rounded-lg bg-[var(--accent-soft)] p-4 text-sm"><strong>整改 </strong>{selectedIssue.correctiveAction}</p>}
             {selectedIssue.rootCause && <p className="text-sm"><strong>根因 </strong>{selectedIssue.rootCause}</p>}
-            {selectedIssue.verificationEvidence && <details className="border-t border-[var(--border-hairline)] pt-3">
-              <summary className="cursor-pointer text-sm font-medium">验证依据</summary>
+
+            {(selectedIssue.verificationEvidence || selectedIssue.closeConclusion || selectedIssue.symptom) && <details className="border-t border-[var(--border-hairline)] pt-3">
+              <summary className="cursor-pointer text-sm font-medium">现象、关闭结论与验证依据</summary>
+              <p className="mt-2 whitespace-pre-wrap text-sm">{selectedIssue.symptom}</p>
+              <p className="mt-2 whitespace-pre-wrap text-sm">{selectedIssue.closeConclusion}</p>
               <p className="mt-2 whitespace-pre-wrap text-sm text-[var(--text-secondary)]">{selectedIssue.verificationEvidence}</p>
             </details>}
             <button type="button" className={actionClass} onClick={() => selectItem(selectedIssue.id)}>查看问题 {selectedIssue.id}</button>
@@ -546,39 +579,3 @@ export function KnowledgeView() {
 }
 
 const actionClass = 'inline-flex items-center gap-1 rounded-md border border-[var(--border-control)] px-2.5 py-1.5 text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]';
-
-function ReaderEmpty({ text }: { text: string }) {
-  return <p className="workbench-card py-10 text-center text-sm text-[var(--text-muted)]">{text}</p>;
-}
-
-interface ReaderResult {
-  id: string;
-  title: string;
-  scope: string;
-  summary?: string;
-}
-
-function ReaderLayout({ label, results, activeId, onSelect, children }: {
-  label: string;
-  results: ReaderResult[];
-  activeId: string;
-  onSelect: (id: string) => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="grid items-start gap-4 md:grid-cols-[minmax(12rem,17rem)_minmax(0,1fr)]">
-      <nav aria-label={label} className="workbench-card max-h-56 overflow-y-auto p-1.5 md:max-h-[65vh]">
-        {results.map((result) => (
-          <button key={result.id} type="button" aria-current={result.id === activeId}
-            onClick={() => onSelect(result.id)}
-            className={`block w-full rounded-md px-3 py-2.5 text-left ${result.id === activeId ? 'bg-[var(--accent-soft)]' : 'hover:bg-[var(--bg-hover)]'}`}>
-            <span className="block text-sm font-medium text-[var(--text-primary)]">{result.title}</span>
-            <span className="block text-xs text-[var(--text-muted)]">{result.scope}</span>
-            {result.summary && <span className="mt-1 line-clamp-2 text-xs text-[var(--text-secondary)]">{result.summary}</span>}
-          </button>
-        ))}
-      </nav>
-      {children}
-    </div>
-  );
-}

@@ -23,7 +23,7 @@ export function BottomPrincipleBar() {
   const current = pool[index % Math.max(1, pool.length)];
 
   return (
-    <footer className="hidden md:flex h-8 shrink-0 items-center justify-between gap-4 border-t border-[var(--border-hairline)] bg-[var(--bg-surface)] px-5 text-xs text-[var(--text-muted)]">
+    <footer className="hidden md:flex h-8 shrink-0 items-center justify-between gap-4 border-t border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-5 text-[13px] text-[var(--text-muted)]">
       <button
         type="button"
         onClick={() => setIndex((i) => (i + 1) % Math.max(1, pool.length))}
@@ -36,7 +36,7 @@ export function BottomPrincipleBar() {
       <button
         type="button"
         onClick={() => setActiveTab('mind')}
-        className="inline-flex shrink-0 items-center gap-0.5 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors whitespace-nowrap"
+        className="inline-flex shrink-0 items-center gap-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors whitespace-nowrap"
       >
         <span>工作方法</span>
         <ChevronRight className="h-3 w-3" />

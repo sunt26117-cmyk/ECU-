@@ -161,7 +161,7 @@ export function isBackupOverdue(lastBackupAt?: string, days = 7): boolean {
   return Date.now() - ts > days * 24 * 60 * 60 * 1000;
 }
 
-export const OFFLINE_HTML_FILENAME = 'ECU_硬件工程工作台_V27_离线单文件.html';
+export const OFFLINE_HTML_FILENAME = 'ECU_硬件工程工作台_V28_离线单文件.html';
 export const OFFLINE_HTML_URL = './downloads/ECU_硬件工程工作台_V26_离线单文件.html';
 export const OFFLINE_HTML_TEMPLATE_URL = './downloads/ecu-v26-offline-bundle.txt';
 
@@ -258,7 +258,7 @@ export async function downloadOfflineWorkbenchHtml(
 
   const filename = embedCurrentData
     ? OFFLINE_HTML_FILENAME
-    : 'ECU_硬件工程工作台_V27_纯净离线版.html';
+    : 'ECU_硬件工程工作台_V28_纯净离线版.html';
 
   triggerFileDownload(filename, finalHtml, 'text/html;charset=utf-8');
   return { filename };

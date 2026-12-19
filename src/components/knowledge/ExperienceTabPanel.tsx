@@ -1,3 +1,4 @@
+import { ReaderLayout } from './ReaderLayout';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ChevronDown,
@@ -15,12 +16,14 @@ import { AutoResizeTextarea } from '../common/AutoResizeTextarea';
 import { PendingKnowledgeInbox } from './PendingKnowledgeInbox';
 
 interface ExperienceTabPanelProps {
+  selectedId: string;
+  setSelectedId: (id: string) => void;
   searchQuery: string;
   projectFilter?: string;
   domainFilter?: string;
 }
 
-export function ExperienceTabPanel({ searchQuery, projectFilter = '', domainFilter = '' }: ExperienceTabPanelProps) {
+export function ExperienceTabPanel({ selectedId, setSelectedId, searchQuery, projectFilter = '', domainFilter = '' }: ExperienceTabPanelProps) {
   const {
     data,
     pendingKnowledgeItems,
@@ -36,9 +39,9 @@ export function ExperienceTabPanel({ searchQuery, projectFilter = '', domainFilt
     selectItem,
   } = useWorkspace();
 
+  const [editingId, setEditingId] = useState<string>();
   const [addingExp, setAddingExp] = useState(false);
   const [boundaryOpen, setBoundaryOpen] = useState(false);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showAllDetails, setShowAllDetails] = useState(false);
   const [sourceItemId, setSourceItemId] = useState<string | undefined>(undefined);
 
@@ -65,6 +68,7 @@ export function ExperienceTabPanel({ searchQuery, projectFilter = '', domainFilt
   // Auto-populate when triggered from CompletionPromptBar or PendingKnowledgeInbox
   useEffect(() => {
     if (!prefillExperienceSource) return;
+    setEditingId(undefined);
     const src = prefillExperienceSource;
     setAddingExp(true);
     setSourceItemId(src.id);
@@ -76,9 +80,9 @@ export function ExperienceTabPanel({ searchQuery, projectFilter = '', domainFilt
     );
     setExpFact(src.symptom || src.description || src.title);
     setExpAction(src.correctiveAction || src.resume.firstStepBack || '');
-    setExpResult(src.verificationEvidence || src.closeConclusion || '已完成验证闭环');
+    setExpResult(src.verificationEvidence || src.closeConclusion || '');
     setExpLesson(src.rootCause || src.closeConclusion || '');
-    setExpApplicable(`${src.projectPhase ?? '车载 ECU'} · ${src.category} 相关电路与工况`);
+    setExpApplicable(src.projectPhase ?? '');
     setExpSideEffects('');
     setExpNotApplicable('');
     clearPrefillExperienceSource();
@@ -109,6 +113,7 @@ export function ExperienceTabPanel({ searchQuery, projectFilter = '', domainFilt
   const readingRecords = showAllDetails ? filteredExperiences : selectedExperience ? [selectedExperience] : [];
 
   const resetForm = () => {
+    setEditingId(undefined);
     setAddingExp(false);
     setBoundaryOpen(false);
     setSourceItemId(undefined);
@@ -123,10 +128,29 @@ export function ExperienceTabPanel({ searchQuery, projectFilter = '', domainFilt
     setExpNotApplicable('');
   };
 
+  const editRecord = (exp: typeof selectedExperience) => {
+    setEditingId(exp.id);
+    setSourceItemId(exp.sourceItemId);
+    setExpTitle(exp.title);
+    setExpProj(exp.project);
+    setExpCat(exp.category);
+    setExpOneLiner(exp.oneLiner);
+    setExpFact(exp.fact);
+    setExpAction(exp.action);
+    setExpResult(exp.result);
+    setExpLesson(exp.lesson);
+    setExpApplicable(exp.applicableCondition ?? '');
+    setExpSideEffects(exp.sideEffects ?? '');
+    setExpNotApplicable(exp.notApplicableWhen ?? '');
+    setBoundaryOpen(true);
+    setAddingExp(true);
+  };
+
   const handleSaveExp = (e: React.FormEvent) => {
     e.preventDefault();
     if (!expTitle.trim()) return;
     const created = upsertExperience({
+      ...data.experiences.find((record) => record.id === editingId),
       title: expTitle.trim(),
       project: expProj,
       category: expCat,
@@ -180,11 +204,11 @@ export function ExperienceTabPanel({ searchQuery, projectFilter = '', domainFilt
 
         <button
           type="button"
-          onClick={() => setAddingExp((v) => !v)}
+          onClick={() => addingExp ? resetForm() : setAddingExp(true)}
           className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent-solid)] px-3 py-1.5 text-xs font-medium text-[var(--on-accent)] hover:brightness-[0.92]"
         >
           <Plus className="h-3.5 w-3.5" />
-          沉淀一条四步法经验
+          {addingExp ? '取消' : '新增经验'}
         </button>
       </div>
 
@@ -219,6 +243,7 @@ export function ExperienceTabPanel({ searchQuery, projectFilter = '', domainFilt
               onChange={(e) => setExpProj(e.target.value)}
               className="workbench-select w-full"
             >
+              {expProj && !data.projects.some(p => p.name === expProj) && <option>{expProj}</option>}
               {data.projects.map((p) => (
                 <option key={p.id} value={p.name}>
                   {p.name}
@@ -362,25 +387,13 @@ export function ExperienceTabPanel({ searchQuery, projectFilter = '', domainFilt
       )}
 
       {selectedExperience ? (
-        <div className="grid items-start gap-4 md:grid-cols-[minmax(12rem,17rem)_minmax(0,1fr)]">
-          <nav aria-label="工程经验结果" className="workbench-card max-h-56 overflow-y-auto p-1.5 md:max-h-[65vh]">
-            {filteredExperiences.map((exp) => (
-              <button key={exp.id} type="button" aria-current={exp.id === selectedExperience.id}
-                onClick={() => {
-                  setSelectedId(exp.id);
-                  setShowAllDetails(false);
-                }}
-                className={`block w-full rounded-md px-3 py-2.5 text-left ${exp.id === selectedExperience.id ? 'bg-[var(--accent-soft)]' : 'hover:bg-[var(--bg-hover)]'}`}>
-                <span className="flex items-center gap-1.5 text-sm font-medium text-[var(--text-primary)]">
-                  {exp.starred && <Star className="h-3.5 w-3.5 shrink-0 fill-current text-[var(--sem-amber-text)]" aria-label="经典案例" />}
-                  {exp.title}
-                </span>
-                <span className="block text-xs text-[var(--text-muted)]">{exp.project} · {exp.category}</span>
-                <span className="mt-1 line-clamp-2 text-xs text-[var(--text-secondary)]">{exp.oneLiner}</span>
-              </button>
-            ))}
-          </nav>
-
+        <ReaderLayout label="工程经验结果" activeId={selectedExperience.id}
+          results={filteredExperiences.map(exp => ({
+            id: exp.id, title: exp.title,
+            summary: exp.oneLiner || exp.lesson || exp.title,
+            scope: [exp.starred && '★', exp.project, exp.category].filter(Boolean).join(' · '),
+          }))}
+          onSelect={(id) => { setSelectedId(id); setShowAllDetails(false); }}>
           <div className="min-w-0 space-y-4">
             {readingRecords.map((exp) => (
               <article key={exp.id} className="workbench-card space-y-5 p-5 sm:p-7">
@@ -389,7 +402,10 @@ export function ExperienceTabPanel({ searchQuery, projectFilter = '', domainFilt
                     <p className="text-xs text-[var(--text-muted)]">{exp.project} · {exp.category}</p>
                     <h2 className="mt-1 text-lg font-semibold text-[var(--text-primary)]">{exp.title}</h2>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
+                  <details className="text-xs">
+                    <summary className="cursor-pointer py-2">管理</summary>
+                    <div className="flex flex-wrap items-center gap-2">
+                    <button type="button" disabled={addingExp} onClick={() => editRecord(exp)}>编辑</button>
                     <button type="button" onClick={() => toggleExperienceStar(exp.id)}
                       aria-pressed={Boolean(exp.starred)}
                       className="inline-flex items-center gap-1 rounded-md border border-[var(--border-control)] px-2.5 py-1.5 text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]">
@@ -402,29 +418,30 @@ export function ExperienceTabPanel({ searchQuery, projectFilter = '', domainFilt
                     }} className="inline-flex items-center gap-1 rounded-md border border-[var(--border-control)] px-2.5 py-1.5 text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]">
                       <Sparkles className="h-3.5 w-3.5 text-[var(--accent)]" /> 提炼准则
                     </button>
-                    <button type="button" onClick={() => deleteExperience(exp.id)} aria-label={`删除经验 ${exp.title}`}
+                    <button type="button" disabled={editingId === exp.id} onClick={() => deleteExperience(exp.id)} aria-label={`删除经验 ${exp.title}`}
                       className="rounded-md border border-[var(--border-control)] px-2.5 py-1.5 text-[var(--text-muted)] hover:text-[var(--sem-red-text)]">
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
-                  </div>
+                    </div>
+                  </details>
                 </header>
 
-                <div className="rounded-lg bg-[var(--accent-soft)] p-4">
-                  <h3 className="text-xs font-semibold text-[var(--accent)]">最有效动作</h3>
-                  <p className="mt-1 whitespace-pre-wrap text-base font-medium leading-relaxed">{exp.action || exp.oneLiner}</p>
-                </div>
-                <dl className="space-y-2 text-sm leading-relaxed">
-                  {exp.fact && <div><dt className="inline font-semibold">现象 </dt><dd className="inline text-[var(--text-secondary)]">{exp.fact}</dd></div>}
-                  <div><dt className="inline font-semibold">适用条件 </dt><dd className="inline text-[var(--text-secondary)]">{exp.applicableCondition || '未记录'}</dd></div>
-                  <div><dt className="inline font-semibold text-[var(--sem-amber-text)]">可能副作用 </dt><dd className="inline text-[var(--text-secondary)]">{exp.sideEffects || '未记录'}</dd></div>
+                <dl className="space-y-3 text-sm leading-relaxed">
+                  {exp.applicableCondition && <div><dt className="font-semibold">适用条件</dt><dd>{exp.applicableCondition}</dd></div>}
+                  {exp.action && <div className="rounded-lg bg-[var(--accent-soft)] p-4">
+                    <dt className="text-xs font-semibold text-[var(--accent)]">最有效动作</dt>
+                    <dd className="mt-1 whitespace-pre-wrap text-base font-medium">{exp.action}</dd>
+                  </div>}
+                  {exp.sideEffects && <div><dt className="font-semibold text-[var(--sem-amber-text)]">可能副作用</dt><dd>{exp.sideEffects}</dd></div>}
+                  {exp.notApplicableWhen && <div><dt className="font-semibold">不适用场景</dt><dd>{exp.notApplicableWhen}</dd></div>}
                 </dl>
 
                 <details open={showAllDetails ? true : undefined} className="border-t border-[var(--border-hairline)] pt-3">
-                  <summary className="cursor-pointer text-sm font-medium">事实、尝试、结果与来源</summary>
+                  <summary className="cursor-pointer text-sm font-medium">事实、结果与来源</summary>
                   <dl className="mt-3 space-y-2 text-sm text-[var(--text-secondary)]">
                     {([
-                      ['事实', exp.fact], ['尝试过程', exp.action], ['验证结果', exp.result],
-                      ['经验结论', exp.oneLiner], ['总结经验', exp.lesson], ['不适用场景', exp.notApplicableWhen],
+                      ['事实', exp.fact], ['验证结果', exp.result],
+                      ['经验结论', exp.oneLiner], ['总结经验', exp.lesson],
                     ] as const).map(([label, value]) => value && (
                       <div key={label}><dt className="inline font-semibold text-[var(--text-primary)]">{label} </dt><dd className="inline whitespace-pre-wrap">{value}</dd></div>
                     ))}
@@ -439,7 +456,7 @@ export function ExperienceTabPanel({ searchQuery, projectFilter = '', domainFilt
               </article>
             ))}
           </div>
-        </div>
+        </ReaderLayout>
       ) : (
         <p className="workbench-card px-5 py-8 text-center text-sm text-[var(--text-muted)]">暂无匹配的工程经验。</p>
       )}

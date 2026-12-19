@@ -13,17 +13,12 @@ import { MigrationPreviewModal } from './components/modals/MigrationPreviewModal
 import { SettingsModal } from './components/modals/SettingsModal';
 import { ShortcutHelpModal } from './components/modals/ShortcutHelpModal';
 import { FiredReminderModal } from './components/reminders/FiredReminderModal';
-import { GuideView } from './components/views/GuideView';
-import { KnowledgeView } from './components/views/KnowledgeView';
-import { MindActionView } from './components/views/MindActionView';
-import { OutcomeView } from './components/views/OutcomeView';
-import { ProjectView } from './components/views/ProjectView';
-import { TodayView } from './components/views/TodayView';
+import { LibraryNavigation } from './navigation/LibraryNavigation';
+import { WorkspacePages } from './navigation/WorkspacePages';
 import { WorkspaceProvider, useWorkspace } from './store/useWorkspaceStore';
 
 function WorkbenchShell() {
   const {
-    activeTab,
     selectedItemId,
     selectItem,
     storageError,
@@ -105,22 +100,7 @@ function WorkbenchShell() {
         {/* Completion -> EDR / Experience Light Prompt */}
         <CompletionPromptBar />
 
-        {/* Active Module Scroll Viewport */}
-        <main
-          className="flex-1 overflow-y-auto"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && selectedItemId) {
-              selectItem(null);
-            }
-          }}
-        >
-          {activeTab === 'today' && <TodayView />}
-          {activeTab === 'project' && <ProjectView />}
-          {activeTab === 'guide' && <GuideView />}
-          {activeTab === 'knowledge' && <KnowledgeView />}
-          {activeTab === 'outcome' && <OutcomeView />}
-          {activeTab === 'mind' && <MindActionView />}
-        </main>
+        <WorkspacePages />
 
         {/* Quiet 32px Bottom Principle Bar (optional via Settings, static click-to-cycle) */}
         <BottomPrincipleBar />
@@ -207,7 +187,7 @@ function WorkbenchShell() {
 export default function App() {
   return (
     <WorkspaceProvider>
-      <WorkbenchShell />
+      <LibraryNavigation><WorkbenchShell /></LibraryNavigation>
     </WorkspaceProvider>
   );
 }

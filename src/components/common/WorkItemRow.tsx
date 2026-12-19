@@ -1,3 +1,4 @@
+import { useWorkspace } from '../../store/useWorkspaceStore';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Bell,
@@ -52,15 +53,8 @@ export function WorkItemRow({
 }: WorkItemRowProps) {
   const [remPopoverOpen, setRemPopoverOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [completing, setCompleting] = useState(false);
-  const completeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { requestFocusField } = useWorkspace();
   const mobileMenuRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (completeTimerRef.current) clearTimeout(completeTimerRef.current);
-    };
-  }, []);
 
   useEffect(() => {
     if (!mobileMenuOpen) return;
@@ -81,22 +75,10 @@ export function WorkItemRow({
   };
 
   const isDone = item.status === '已完成' || item.status === '已关闭';
-  const visuallyDone = isDone || completing;
   const todayStr = formatDateISO(new Date());
-
-  const handleCompleteClick = (e?: React.MouseEvent) => {
-    e?.stopPropagation();
-    if (isDone) {
-      onToggleComplete();
-      return;
-    }
-    if (completing) return;
-    setCompleting(true);
-    completeTimerRef.current = setTimeout(() => {
-      completeTimerRef.current = null;
-      setCompleting(false);
-      onToggleComplete();
-    }, 180);
+  const handleCompleteClick = (event?: React.MouseEvent) => {
+    event?.stopPropagation();
+    onToggleComplete();
   };
 
   const firedUrgent = item.reminders.find(
@@ -194,9 +176,7 @@ export function WorkItemRow({
 
   return (
     <div
-      className={`group relative flex items-start gap-3 px-3.5 py-3 transition-all duration-150 ${rowSurface} ${urgentBar} ${
-        completing ? 'opacity-45' : 'opacity-100'
-      }`}
+      className={`group relative flex items-start gap-3 px-3.5 py-3 transition-all duration-150 ${rowSurface} ${urgentBar}`}
     >
       {/* Completion circle */}
       <button
@@ -204,7 +184,7 @@ export function WorkItemRow({
         onClick={handleCompleteClick}
         aria-label={isDone ? `取消完成「${item.title}」` : `完成「${item.title}」`}
         className={`mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border transition-all duration-150 ${
-          visuallyDone
+          isDone
             ? 'border-[var(--done-solid)] bg-[var(--done-solid)] text-[var(--on-accent)] scale-105'
             : showPriorityAccent
             ? 'border-[var(--sem-red)] hover:border-[var(--done-solid)] hover:bg-[var(--sem-green-soft)] text-transparent hover:text-[var(--done-text)]'
@@ -221,6 +201,7 @@ export function WorkItemRow({
           type="button"
           tabIndex={rovingTabIndex}
           onClick={onSelect}
+          onDoubleClick={() => requestFocusField(item.id, 'title')}
           className="w-full text-left focus-visible:outline-none"
         >
           <div className="flex items-baseline justify-between gap-3">
@@ -232,7 +213,7 @@ export function WorkItemRow({
               )}
               <span
                 className={`truncate text-[14px] leading-snug font-medium transition-colors ${
-                  visuallyDone
+                  isDone
                     ? 'line-through text-[var(--text-muted)]'
                     : 'text-[var(--text-primary)]'
                 }`}

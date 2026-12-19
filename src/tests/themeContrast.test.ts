@@ -83,9 +83,11 @@ function contrastRatio(c1: RGBA, c2: RGBA): number {
 const cssPath = path.resolve(process.cwd(), 'src/styles/theme.css');
 const cssText = fs.readFileSync(cssPath, 'utf8');
 
+const lightTokens = parseThemeBlock(cssText, ':root');
+
 const themes: Array<{ name: string; tokens: Record<string, string> }> = [
-  { name: 'Light (:root)', tokens: parseThemeBlock(cssText, ':root') },
-  { name: 'Dark (.dark)', tokens: parseThemeBlock(cssText, '.dark') },
+  { name: 'Light (:root)', tokens: lightTokens },
+  { name: 'Dark (.dark)', tokens: { ...lightTokens, ...parseThemeBlock(cssText, '.dark') } },
 ];
 
 describe('WCAG 2.x Contrast Audit for theme.css', () => {
@@ -116,16 +118,14 @@ describe('WCAG 2.x Contrast Audit for theme.css', () => {
 
       it('rail typography achieves >= 4.5:1 at rest, on hover, and when selected', () => {
         const hover = parseColor(t['--rail-hover']);
-        for (const railBg of ['--rail-bg', '--rail-bg-end']) {
-          const base = parseColor(t[railBg]);
-          for (const railText of ['--rail-text', '--rail-text-muted', '--rail-text-subtle']) {
-            for (const [state, bg] of [['rest', base], ['hover', compositeOver(hover, base)]] as const) {
-              const r = contrastRatio(parseColor(t[railText]), bg);
-              assert.ok(
-                r >= 4.5,
-                `${theme.name} ${railText} on ${railBg} at ${state} = ${r.toFixed(2)}:1 < 4.5`
-              );
-            }
+        const rail = parseColor(t['--rail-bg']);
+        for (const railText of ['--rail-text', '--rail-text-muted', '--rail-text-subtle']) {
+          for (const [state, bg] of [['rest', rail], ['hover', compositeOver(hover, rail)]] as const) {
+            const r = contrastRatio(parseColor(t[railText]), bg);
+            assert.ok(
+              r >= 4.5,
+              `${theme.name} ${railText} at ${state} = ${r.toFixed(2)}:1 < 4.5`
+            );
           }
         }
 
@@ -192,7 +192,7 @@ describe('WCAG 2.x Contrast Audit for theme.css', () => {
         }
       });
 
-      it('focus token (--focus) achieves >= 4.5:1 on workspace and rail backgrounds', () => {
+      it('workspace focus achieves >= 4.5:1 on workspace backgrounds', () => {
         const focus = parseColor(resolveToken(t, '--focus'));
         const surface = parseColor(resolveToken(t, '--bg-surface'));
         const canvas = parseColor(resolveToken(t, '--bg-canvas'));
@@ -206,15 +206,25 @@ describe('WCAG 2.x Contrast Audit for theme.css', () => {
           ['--bg-canvas', canvas],
           ['--focus-soft', focusSoft],
           ['--bg-focus-tint', parseColor(t['--bg-focus-tint'])],
-          ['--rail-bg', parseColor(t['--rail-bg'])],
-          ['--rail-bg-end', parseColor(t['--rail-bg-end'])],
-          ['--rail-active', parseColor(t['--rail-active'])],
         ] as const) {
           const r = contrastRatio(focus, bg);
           assert.ok(
             r >= 4.5,
             `${theme.name} --focus (${t['--focus']}) on ${label} = ${r.toFixed(2)}:1 < 4.5`
           );
+        }
+      });
+
+      it('rail focus achieves >= 4.5:1 at rest, on hover, and when selected', () => {
+        const base = parseColor(t['--rail-bg']);
+        const focus = parseColor(t['--rail-focus']);
+        for (const [state, bg] of [
+          ['rest', base],
+          ['hover', compositeOver(parseColor(t['--rail-hover']), base)],
+          ['selected', parseColor(t['--rail-active'])],
+        ] as const) {
+          const r = contrastRatio(focus, bg);
+          assert.ok(r >= 4.5, `${theme.name} rail focus at ${state} = ${r.toFixed(2)}:1 < 4.5`);
         }
       });
 
@@ -253,14 +263,9 @@ describe('WCAG 2.x Contrast Audit for theme.css', () => {
           `${theme.name} --rail-badge-amber-fg on --rail-badge-amber = ${amberRatio.toFixed(2)}:1 < 4.5`
         );
 
-        const railAccent = parseColor(resolveToken(t, '--rail-accent'));
-        for (const railBg of ['--rail-bg', '--rail-bg-end']) {
-          const r = contrastRatio(railAccent, parseColor(resolveToken(t, railBg)));
-          assert.ok(
-            r >= 4.5,
-            `${theme.name} --rail-accent on ${railBg} = ${r.toFixed(2)}:1 < 4.5`
-          );
-        }
+        const railAccent = parseColor(t['--rail-accent']);
+        const r = contrastRatio(railAccent, parseColor(t['--rail-bg']));
+        assert.ok(r >= 4.5, `${theme.name} --rail-accent on --rail-bg = ${r.toFixed(2)}:1 < 4.5`);
       });
 
       it('all 6 project colors achieve >= 3.0:1 non-text contrast against surface and canvas', () => {

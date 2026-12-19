@@ -1,3 +1,5 @@
+import { searchWorkspace } from '../../engines/workspaceSearch';
+import { SearchResults } from './SearchResults';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Calendar,
@@ -225,42 +227,10 @@ export function CommandPaletteModal() {
       .slice(0, 5);
   }, [query, quickCommands]);
 
-  const searchResults = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return { items: [], decisions: [], experiences: [], guides: [] };
-    return {
-      items: data.workItems
-        .filter(
-          (w) =>
-            w.title.toLowerCase().includes(q) ||
-            w.id.toLowerCase().includes(q) ||
-            w.project.toLowerCase().includes(q) ||
-            w.resume.firstStepBack.toLowerCase().includes(q)
-        )
-        .slice(0, 6),
-      decisions: data.decisions
-        .filter(
-          (d) =>
-            d.title.toLowerCase().includes(q) ||
-            d.finalDecision.toLowerCase().includes(q)
-        )
-        .slice(0, 3),
-      experiences: data.experiences
-        .filter(
-          (e) =>
-            e.title.toLowerCase().includes(q) ||
-            e.oneLiner.toLowerCase().includes(q)
-        )
-        .slice(0, 3),
-      guides: data.sceneGuides
-        .filter(
-          (g) =>
-            g.title.toLowerCase().includes(q) ||
-            g.keywords.some((k) => k.toLowerCase().includes(q))
-        )
-        .slice(0, 3),
-    };
-  }, [query, data]);
+  const searchResults = useMemo(
+    () => commandPaletteOpen ? searchWorkspace(data, query) : [],
+    [commandPaletteOpen, data, query]
+  );
 
   if (!commandPaletteOpen) return null;
 
@@ -292,12 +262,7 @@ export function CommandPaletteModal() {
     );
   };
 
-  const totalHits =
-    filteredCommands.length +
-    searchResults.items.length +
-    searchResults.decisions.length +
-    searchResults.experiences.length +
-    searchResults.guides.length;
+  const totalHits = filteredCommands.length + searchResults.length;
 
   return (
     <Dialog
@@ -317,7 +282,7 @@ export function CommandPaletteModal() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && query.trim()) {
+            if (!e.nativeEvent.isComposing && e.key === 'Enter' && query.trim()) {
               e.preventDefault();
               handleQuickCreate();
             }
@@ -444,103 +409,7 @@ export function CommandPaletteModal() {
                 </div>
               )}
 
-              {searchResults.items.length > 0 && (
-                <div>
-                  <div className="px-2 pb-1 text-xs font-medium text-[var(--text-muted)]">
-                    任务与问题
-                  </div>
-                  {searchResults.items.map((it) => (
-                    <button
-                      key={it.id}
-                      type="button"
-                      onClick={() => {
-                        setCommandPaletteOpen(false);
-                        setActiveTab('today');
-                        selectItem(it.id);
-                      }}
-                      className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs hover:bg-[var(--bg-hover)]"
-                    >
-                      <span className="truncate font-medium text-[var(--text-primary)]">
-                        {it.title}
-                      </span>
-                      <span className="ml-2 shrink-0 text-xs text-[var(--text-muted)]">
-                        {it.project} · {it.status}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {searchResults.decisions.length > 0 && (
-                <div>
-                  <div className="px-2 pb-1 text-xs font-medium text-[var(--text-muted)]">
-                    工程决策（EDR）
-                  </div>
-                  {searchResults.decisions.map((d) => (
-                    <button
-                      key={d.id}
-                      type="button"
-                      onClick={() => {
-                        setCommandPaletteOpen(false);
-                        setActiveTab('knowledge');
-                      }}
-                      className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs hover:bg-[var(--bg-hover)]"
-                    >
-                      <span className="truncate text-[var(--text-primary)]">{d.title}</span>
-                      <span className="ml-2 shrink-0 text-xs text-[var(--text-muted)]">
-                        {d.project}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {searchResults.experiences.length > 0 && (
-                <div>
-                  <div className="px-2 pb-1 text-xs font-medium text-[var(--text-muted)]">
-                    工程经验
-                  </div>
-                  {searchResults.experiences.map((e) => (
-                    <button
-                      key={e.id}
-                      type="button"
-                      onClick={() => {
-                        setCommandPaletteOpen(false);
-                        setActiveTab('knowledge');
-                      }}
-                      className="block w-full rounded-lg px-2.5 py-2 text-left text-xs hover:bg-[var(--bg-hover)]"
-                    >
-                      <div className="truncate font-medium text-[var(--text-primary)]">
-                        {e.oneLiner}
-                      </div>
-                      <div className="text-xs text-[var(--text-muted)]">
-                        {e.project} · {e.title}
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {searchResults.guides.length > 0 && (
-                <div>
-                  <div className="px-2 pb-1 text-xs font-medium text-[var(--text-muted)]">
-                    工程场景指南
-                  </div>
-                  {searchResults.guides.map((g) => (
-                    <button
-                      key={g.id}
-                      type="button"
-                      onClick={() => {
-                        setCommandPaletteOpen(false);
-                        setActiveTab('guide');
-                      }}
-                      className="block w-full rounded-lg px-2.5 py-2 text-left text-xs text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
-                    >
-                      {g.title}
-                    </button>
-                  ))}
-                </div>
-              )}
+              <SearchResults key={query} hits={searchResults} />
             </div>
           )}
         </div>

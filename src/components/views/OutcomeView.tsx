@@ -12,6 +12,7 @@ import { useWorkspace } from '../../store/useWorkspaceStore';
 import { AutoResizeTextarea } from '../common/AutoResizeTextarea';
 import { ProjectMark } from '../common/ProjectMark';
 import { PageHeader } from '../layout/PageHeader';
+import { WeeklyReportPreview } from './outcome/WeeklyReportPreview';
 
 type OutcomeTab = 'report' | 'completed' | 'stats';
 
@@ -25,6 +26,7 @@ export function OutcomeView() {
   const [projectFilter, setProjectFilter] = useState<string>('ALL');
   const [style, setStyle] = useState<ReportTemplateStyle>('concise');
   const [copied, setCopied] = useState(false);
+  const [showMarkdown, setShowMarkdown] = useState(false);
 
   const range = useMemo(() => {
     if (preset === 'custom') return { start: customStart, end: customEnd };
@@ -97,7 +99,6 @@ export function OutcomeView() {
     <div className="mx-auto w-full max-w-[1600px] px-4 sm:px-7 xl:px-10 py-5 pb-28 md:pb-10 space-y-5">
       <PageHeader
         title="工作成果与复盘"
-        subtitle="日常录入一次，自动汇成周报、述职素材与个人工程复盘统计"
         tabs={[
           { id: 'report', label: '一键周报 / 述职' },
           { id: 'completed', label: `已完成成果库 (${completedItems.length})` },
@@ -198,24 +199,31 @@ export function OutcomeView() {
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={handleCopy}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent-solid)] px-3.5 py-1.5 text-xs font-medium text-[var(--on-accent)] hover:brightness-[0.92] whitespace-nowrap"
-            >
-              {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-              {copied ? '已复制 Markdown' : '一键复制 Markdown'}
-            </button>
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={() => setShowMarkdown((value) => !value)} className="rounded-lg border border-[var(--border-hairline)] px-3 py-1.5 text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] whitespace-nowrap">
+                {showMarkdown ? '返回排版预览' : '查看原始 Markdown'}
+              </button>
+              <button
+                type="button"
+                onClick={handleCopy}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent-solid)] px-3.5 py-1.5 text-xs font-medium text-[var(--on-accent)] hover:brightness-[0.92] whitespace-nowrap"
+              >
+                {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                {copied ? '已复制 Markdown' : '一键复制 Markdown'}
+              </button>
+            </div>
           </div>
 
-          <AutoResizeTextarea
-            readOnly
-            rows={12}
-            maxHeight={680}
-            value={reportMarkdown}
-            aria-label="生成的周报 Markdown"
-            className="w-full rounded-lg border border-[var(--border-control)] bg-[var(--bg-canvas)] p-4 font-mono text-xs leading-relaxed text-[var(--text-primary)] focus:outline-none"
-          />
+          {showMarkdown ? (
+            <AutoResizeTextarea
+              readOnly
+              rows={12}
+              maxHeight={680}
+              value={reportMarkdown}
+              aria-label="生成的周报 Markdown"
+              className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-4 font-mono text-xs leading-relaxed text-[var(--text-primary)] focus:outline-none"
+            />
+          ) : <WeeklyReportPreview markdown={reportMarkdown} />}
         </div>
       )}
 

@@ -1,14 +1,15 @@
+import { useOpenLibrary } from '../../navigation/LibraryNavigation';
 import React from 'react';
 import { BookMarked, CheckCircle2, Lightbulb, X } from 'lucide-react';
 import { useWorkspace } from '../../store/useWorkspaceStore';
 
 export function CompletionPromptBar() {
+  const openLibrary = useOpenLibrary();
   const {
     completionPrompt,
     dismissCompletionPrompt,
     upsertDecision,
     startExperienceFromWorkItem,
-    setActiveTab,
     showNotice,
   } = useWorkspace();
 
@@ -16,7 +17,7 @@ export function CompletionPromptBar() {
   const { item } = completionPrompt;
 
   const handleToEdr = () => {
-    upsertDecision({
+    const decision = upsertDecision({
       title: `${item.title} — 工程结论`,
       project: item.project,
       domain: item.category,
@@ -33,7 +34,7 @@ export function CompletionPromptBar() {
       attachments: item.attachments,
     });
     dismissCompletionPrompt();
-    setActiveTab('knowledge');
+    openLibrary({ kind: 'decision', id: decision.id });
     showNotice('已一键生成工程决策记录（EDR），可继续完善细节');
   };
 

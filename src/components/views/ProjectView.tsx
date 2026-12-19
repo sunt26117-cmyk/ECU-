@@ -32,7 +32,7 @@ export function ProjectView() {
     selectItem,
     setActiveProject,
     addProject,
-    updateProject,
+
     createWorkItem,
     toggleCompleteWorkItem,
     toggleFocusForDate,
@@ -40,17 +40,11 @@ export function ProjectView() {
     showNotice,
   } = useWorkspace();
 
-  const phases = useMemo(
-    () => resolveProjectPhases(data.customConfig),
-    [data.customConfig]
-  );
-  const vmodelStages = useMemo(
-    () => resolveVModelStages(data.customConfig),
-    [data.customConfig]
-  );
+  const phases = useMemo(() => resolveProjectPhases(data.customConfig), [data.customConfig]);
+  const vmodelStages = useMemo(() => resolveVModelStages(data.customConfig), [data.customConfig]);
 
   const [subTab, setSubTab] = useState<ProjectSubTab>('onepager');
-  const [stageByProject, setStageByProject] = useState<Record<string,string>>({});
+  const [stageByProject, setStageByProject] = useState<Record<string, string>>({});
   const [managerOpen, setManagerOpen] = useState(false);
 
   // Quick Create Project
@@ -59,31 +53,35 @@ export function ProjectView() {
   const [newProjPhase, setNewProjPhase] = useState<ProjectPhase>(phases[0] ?? '需求');
   const [newProjGoal, setNewProjGoal] = useState('');
   const [newProjColor, setNewProjColor] = useState<ProjectColorKey>(() =>
-    pickNextProjectColor(data.projects)
+    pickNextProjectColor(data.projects),
   );
 
+  const [configOpen, setConfigOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [sort, setSort] = useState('default');
   // Items filter
   const [kindFilter, setKindFilter] = useState<'ALL' | WorkItemKind>('ALL');
   const [statusFilter, setStatusFilter] = useState<'ACTIVE' | 'ALL' | 'DONE'>('ACTIVE');
 
   const activeProj = useMemo(
-    () =>
-      data.projects.find((p) => p.name === data.settings.activeProject) ??
-      data.projects[0],
-    [data.projects, data.settings.activeProject]
+    () => data.projects.find((p) => p.name === data.settings.activeProject) ?? data.projects[0],
+    [data.projects, data.settings.activeProject],
   );
 
   const vmMap = data.vmProjects[activeProj?.name] ?? {};
-  const selectedVmStageId = vmodelStages.find(stage => stage.id === stageByProject[activeProj?.id])?.id ??
-    vmodelStages.find(stage => {
+  const selectedVmStageId =
+    vmodelStages.find((stage) => stage.id === stageByProject[activeProj?.id])?.id ??
+    vmodelStages.find((stage) => {
       const stats = computeVModelStageStats(vmMap[stage.id] ?? []);
       return stats.resolved < stats.total;
-    })?.id ?? vmodelStages[0]?.id ?? 'req';
+    })?.id ??
+    vmodelStages[0]?.id ??
+    'req';
   const setSelectedVmStageId = (id: string) =>
-    setStageByProject(prev => ({ ...prev, [activeProj.id]: id }));
+    setStageByProject((prev) => ({ ...prev, [activeProj.id]: id }));
   React.useEffect(() => {
     if (activeProj && stageByProject[activeProj.id] !== selectedVmStageId) {
-      setStageByProject(prev => ({...prev, [activeProj.id]: selectedVmStageId}));
+      setStageByProject((prev) => ({ ...prev, [activeProj.id]: selectedVmStageId }));
     }
   }, [activeProj, stageByProject, selectedVmStageId]);
 
@@ -93,33 +91,10 @@ export function ProjectView() {
       activeProj
         ? buildProjectOnePager(activeProj, data.workItems, data.decisions, new Date(`${todayStr}T12:00:00`))
         : null,
-    [activeProj, data.workItems, data.decisions, todayStr]
+    [activeProj, data.workItems, data.decisions, todayStr],
   );
 
   const todayFocusIds = data.dailyPlans[todayStr]?.focusIds ?? [];
-
-  if (!activeProj || !onePager) return null;
-
-  const activeProjColorKey = getProjectColorKey(activeProj.name, data.projects);
-
-  const projectActiveItems = data.workItems.filter(
-    (w) =>
-      w.project === activeProj.name &&
-      !w.archived &&
-      w.status !== '已完成' &&
-      w.status !== '已关闭'
-  );
-
-  const projectItems = data.workItems.filter((w) => {
-    if (w.project !== activeProj.name || w.archived) return false;
-    if (kindFilter !== 'ALL' && w.kind !== kindFilter) return false;
-    const isDone = w.status === '已完成' || w.status === '已关闭';
-    if (statusFilter === 'ACTIVE' && isDone) return false;
-    if (statusFilter === 'DONE' && !isDone) return false;
-    return true;
-  });
-
-
 
   const handleCreateProject = (e: React.FormEvent) => {
     e.preventDefault();
@@ -134,8 +109,100 @@ export function ProjectView() {
     setNewProjGoal('');
     setNewProjColor(pickNextProjectColor(data.projects));
     setNewProjOpen(false);
+    setConfigOpen(false);
     showNotice(`已新建项目 ${trimmed}`);
   };
+
+  const projectForm = (
+    <form
+      onSubmit={handleCreateProject}
+      className="workbench-card flex flex-wrap items-center gap-2.5 p-3.5 text-xs"
+    >
+      <input
+        type="text"
+        value={newProjName}
+        onChange={(e) => setNewProjName(e.target.value)}
+        placeholder="项目代号（如 P92）"
+        className="workbench-input !w-36"
+        required
+      />
+      <select
+        value={newProjPhase}
+        onChange={(e) => setNewProjPhase(e.target.value as ProjectPhase)}
+        className="workbench-select workbench-select-auto"
+      >
+        {phases.map((ph) => (
+          <option key={ph} value={ph}>
+            {ph}
+          </option>
+        ))}
+      </select>
+      <div className="flex items-center gap-1.5" aria-label="选择项目标识色">
+        {PROJECT_COLOR_PALETTE.map((c) => (
+          <button
+            key={c.key}
+            type="button"
+            title={c.label}
+            aria-label={`项目标识 ${c.label}`}
+            onClick={() => setNewProjColor(c.key)}
+            className={`flex h-6 w-6 items-center justify-center rounded-md border transition-transform ${
+              newProjColor === c.key
+                ? 'scale-105 border-[var(--accent)] bg-[var(--accent-soft)]'
+                : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] hover:border-[var(--border-control)]'
+            }`}
+          >
+            <ProjectMark colorKey={c.key} size="md" />
+          </button>
+        ))}
+      </div>
+      <input
+        type="text"
+        value={newProjGoal}
+        onChange={(e) => setNewProjGoal(e.target.value)}
+        placeholder="当前阶段目标…"
+        className="workbench-input flex-1 min-w-[180px]"
+      />
+      <button
+        type="submit"
+        className="rounded-lg bg-[var(--accent-solid)] px-3.5 py-1.5 font-medium text-[var(--on-accent)] hover:brightness-[0.92] whitespace-nowrap"
+      >
+        创建项目
+      </button>
+    </form>
+  );
+  if (!activeProj || !onePager)
+    return (
+      <section className="mx-auto max-w-3xl space-y-4 p-5">
+        <h2 className="text-lg font-semibold">新建第一个项目</h2>
+        {projectForm}
+      </section>
+    );
+
+  const activeProjColorKey = getProjectColorKey(activeProj.name, data.projects);
+
+  const projectActiveItems = data.workItems.filter(
+    (w) => w.project === activeProj.name && !w.archived && w.status !== '已完成' && w.status !== '已关闭',
+  );
+
+  const projectItems = data.workItems.filter((w) => {
+    if (w.project !== activeProj.name || w.archived) return false;
+    if (kindFilter !== 'ALL' && w.kind !== kindFilter) return false;
+    if (
+      query.trim() &&
+      ![w.title, w.id, w.description, w.resume?.firstStepBack, w.category]
+        .join(' ')
+        .toLowerCase()
+        .includes(query.trim().toLowerCase())
+    )
+      return false;
+    const isDone = w.status === '已完成' || w.status === '已关闭';
+    if (statusFilter === 'ACTIVE' && isDone) return false;
+    if (statusFilter === 'DONE' && !isDone) return false;
+    return true;
+  });
+
+  if (sort === 'date') projectItems.sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999'));
+  if (sort === 'priority') projectItems.sort((a, b) => a.priority.localeCompare(b.priority));
 
   const openOverviewGate = (stageId?: string, checkItemId?: string, setMilestone = false) => {
     if (stageId && vmodelStages.some((stage) => stage.id === stageId)) {
@@ -144,9 +211,11 @@ export function ProjectView() {
     setSubTab('vmodel');
 
     const focusCheckItem = () => {
-      const row = checkItemId && document.querySelector<HTMLElement>(
-        `.gate-current [data-vmodel-check-id="${CSS.escape(checkItemId)}"]`
-      );
+      const row =
+        checkItemId &&
+        document.querySelector<HTMLElement>(
+          `.gate-current [data-vmodel-check-id="${CSS.escape(checkItemId)}"]`,
+        );
       if (!row) return false;
       row.scrollIntoView({ block: 'nearest' });
       row.focus({ preventScroll: true });
@@ -154,11 +223,11 @@ export function ProjectView() {
     };
 
     requestAnimationFrame(() => {
-      if (setMilestone) {
+      if (setMilestone || !checkItemId) {
         const add = document.querySelector<HTMLButtonElement>('.gate-current [data-add-milestone]');
         const details = add?.closest('details');
         if (details) details.open = true;
-        add?.click();
+        if (setMilestone) add?.click();
         add?.scrollIntoView({ block: 'nearest' });
       } else if (checkItemId && !focusCheckItem()) {
         document.querySelector<HTMLButtonElement>('.gate-current [data-vmodel-all]')?.click();
@@ -168,116 +237,60 @@ export function ProjectView() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-[1680px] px-4 sm:px-7 xl:px-10 py-5 pb-20 md:pb-10 space-y-5">
+    <div className="mx-auto w-full max-w-[1680px] px-4 sm:px-7 xl:px-10 py-5 pb-20 md:pb-5 space-y-5">
       {/* Top Project Switcher */}
       <header className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-1.5">
-            <select aria-label="选择项目" className="workbench-select workbench-select-auto font-semibold max-w-[200px]" value={activeProj.name} onChange={e=>setActiveProject(e.target.value)}>
-              {data.projects.map(p=><option key={p.id}>{p.name}</option>)}
-            </select>
-            <button
-              type="button"
-              onClick={() => {
-                setNewProjColor(pickNextProjectColor(data.projects));
-                setNewProjOpen((v) => !v);
-              }}
-              className="inline-flex items-center gap-1 rounded-md px-3 py-1.5 text-xs text-[var(--text-muted)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)] whitespace-nowrap"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              新建项目
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setManagerOpen(true)}
-              className="inline-flex items-center gap-1 rounded-md px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] whitespace-nowrap"
-            >
-              <Settings2 className="h-3.5 w-3.5" />
-              管理当前项目
-            </button>
-          </div>
-
-          <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
-            <span>阶段</span>
             <select
-              aria-label="切换项目当前阶段"
-              value={activeProj.phase}
-              onChange={(e) =>
-                updateProject(activeProj.name, {
-                  phase: e.target.value as ProjectPhase,
-                })
-              }
-              className="workbench-select workbench-select-auto font-medium"
+              aria-label="选择项目"
+              className="workbench-select workbench-select-auto font-semibold max-w-[200px]"
+              value={activeProj.name}
+              onChange={(e) => setActiveProject(e.target.value)}
             >
-              {!phases.includes(activeProj.phase) && (
-                <option value={activeProj.phase}>{activeProj.phase}</option>
-              )}
-              {phases.map((ph) => (
-                <option key={ph} value={ph}>
-                  {ph}
-                </option>
+              {data.projects.map((p) => (
+                <option key={p.id}>{p.name}</option>
               ))}
             </select>
+            <span className="text-sm text-[var(--text-secondary)] [overflow-wrap:anywhere]">
+              当前阶段 · {activeProj.phase}
+            </span>
           </div>
-        </div>
-
-        {newProjOpen && (
-          <form
-            onSubmit={handleCreateProject}
-            className="workbench-card flex flex-wrap items-center gap-2.5 p-3.5 text-xs"
+          <button
+            type="button"
+            aria-expanded={configOpen}
+            onClick={() => setConfigOpen(!configOpen)}
+            className="flex items-center gap-1.5 px-2 py-1.5 text-sm text-[var(--text-secondary)] hover:text-[var(--accent)]"
           >
-            <input
-              type="text"
-              value={newProjName}
-              onChange={(e) => setNewProjName(e.target.value)}
-              placeholder="项目代号（如 P92）"
-              className="workbench-input !w-36"
-              required
-            />
-            <select
-              value={newProjPhase}
-              onChange={(e) => setNewProjPhase(e.target.value as ProjectPhase)}
-              className="workbench-select workbench-select-auto"
-            >
-              {phases.map((ph) => (
-                <option key={ph} value={ph}>
-                  {ph}
-                </option>
-              ))}
-            </select>
-            <div className="flex items-center gap-1.5" aria-label="选择项目标识色">
-              {PROJECT_COLOR_PALETTE.map((c) => (
-                <button
-                  key={c.key}
-                  type="button"
-                  title={c.label}
-                  aria-label={`项目标识 ${c.label}`}
-                  onClick={() => setNewProjColor(c.key)}
-                  className={`flex h-6 w-6 items-center justify-center rounded-md border transition-transform ${
-                    newProjColor === c.key
-                      ? 'scale-105 border-[var(--accent)] bg-[var(--accent-soft)]'
-                      : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] hover:border-[var(--border-control)]'
-                  }`}
-                >
-                  <ProjectMark colorKey={c.key} size="md" />
-                </button>
-              ))}
+            <Settings2 size={15} /> 项目设置
+          </button>
+        </div>
+        {configOpen && (
+          <div className="space-y-2">
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setNewProjColor(pickNextProjectColor(data.projects));
+                  setNewProjOpen((v) => !v);
+                }}
+                className="inline-flex items-center gap-1 rounded-md px-3 py-1.5 text-xs text-[var(--text-muted)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)] whitespace-nowrap"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                新建项目
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setManagerOpen(true)}
+                className="inline-flex items-center gap-1 rounded-md px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] whitespace-nowrap"
+              >
+                <Settings2 className="h-3.5 w-3.5" />
+                管理当前项目
+              </button>
             </div>
-            <input
-              type="text"
-              value={newProjGoal}
-              onChange={(e) => setNewProjGoal(e.target.value)}
-              placeholder="当前阶段目标…"
-              className="workbench-input flex-1 min-w-[180px]"
-            />
-            <button
-              type="submit"
-              className="rounded-lg bg-[var(--accent-solid)] px-3.5 py-1.5 font-medium text-[var(--on-accent)] hover:brightness-[0.92] whitespace-nowrap"
-            >
-              创建项目
-            </button>
-          </form>
+            {newProjOpen && projectForm}
+          </div>
         )}
 
         {/* 4 Sub-tabs */}
@@ -314,6 +327,7 @@ export function ProjectView() {
       <ProjectOverview
         key={activeProj.id}
         summary={onePager}
+        activeItems={projectActiveItems}
         today={todayStr}
         visible={subTab === 'onepager'}
         onOpenMilestone={openOverviewGate}
@@ -332,9 +346,13 @@ export function ProjectView() {
           if (source.type === 'ecr_sandbox' && source.project === activeProj.name) {
             return { label: '打开变更流程', open: () => setSubTab('ecr_proto') };
           }
-          if (source.type === 'ecr_drawer' && data.workItems.some(
-            (parent) => parent.id === source.parentItemId && parent.project === activeProj.name && !parent.archived
-          )) {
+          if (
+            source.type === 'ecr_drawer' &&
+            data.workItems.some(
+              (parent) =>
+                parent.id === source.parentItemId && parent.project === activeProj.name && !parent.archived,
+            )
+          ) {
             return { label: '打开变更来源', open: () => selectItem(source.parentItemId) };
           }
         }}
@@ -345,30 +363,14 @@ export function ProjectView() {
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              <div className="flex items-center rounded-lg bg-[var(--bg-subtle)] p-0.5">
-                {(
-                  [
-                    { id: 'ALL', label: '全部类型' },
-                    { id: 'task', label: '任务' },
-                    { id: 'issue', label: '问题' },
-                    { id: 'quickMemo', label: '随手办' },
-                  ] as const
-                ).map((k) => (
-                  <button
-                    key={k.id}
-                    type="button"
-                    onClick={() => setKindFilter(k.id)}
-                    className={`rounded-md px-2.5 py-1 whitespace-nowrap ${
-                      kindFilter === k.id
-                        ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] font-medium shadow-xs'
-                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    {k.label}
-                  </button>
-                ))}
-              </div>
-
+              <input
+                type="search"
+                aria-label="搜索项目事项"
+                className="workbench-input sm:!w-52"
+                placeholder="搜索任务与问题"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
               <div className="flex items-center rounded-lg bg-[var(--bg-subtle)] p-0.5">
                 {(
                   [
@@ -391,6 +393,34 @@ export function ProjectView() {
                   </button>
                 ))}
               </div>
+              <details>
+                <summary className="cursor-pointer py-2 text-[var(--text-secondary)]">
+                  筛选与排序{(kindFilter !== 'ALL' || sort !== 'default') && ' · 已应用'}
+                </summary>
+                <div className="flex gap-2">
+                  <select
+                    className="workbench-select"
+                    aria-label="事项类型"
+                    value={kindFilter}
+                    onChange={(e) => setKindFilter(e.target.value as typeof kindFilter)}
+                  >
+                    <option value="ALL">全部类型</option>
+                    <option value="task">任务</option>
+                    <option value="issue">问题</option>
+                    <option value="quickMemo">随手办</option>
+                  </select>
+                  <select
+                    className="workbench-select"
+                    aria-label="事项排序"
+                    value={sort}
+                    onChange={(e) => setSort(e.target.value)}
+                  >
+                    <option value="default">默认排序</option>
+                    <option value="priority">优先级</option>
+                    <option value="date">截止日</option>
+                  </select>
+                </div>
+              </details>
             </div>
 
             <div className="flex items-center gap-2">
@@ -432,9 +462,7 @@ export function ProjectView() {
 
           <div className="workbench-card divide-y divide-[var(--border-hairline)] overflow-hidden">
             {projectItems.length === 0 ? (
-              <p className="py-8 text-center text-xs text-[var(--text-muted)]">
-                当前筛选条件下暂无工作项。
-              </p>
+              <p className="py-8 text-center text-xs text-[var(--text-muted)]">当前筛选条件下暂无工作项。</p>
             ) : (
               projectItems.map((it) => (
                 <WorkItemRow
@@ -458,24 +486,26 @@ export function ProjectView() {
 
       {/* SUBTAB 3: Graphical Twin-Wing V-Model & Stage Workspace */}
       {subTab === 'vmodel' && (
-        <GateWorkspace key={activeProj.id} project={activeProj} stages={vmodelStages}
-          selectedStageId={selectedVmStageId} onSelectStage={setSelectedVmStageId}
-          vmMap={vmMap} projectActiveItems={projectActiveItems} />
+        <GateWorkspace
+          key={activeProj.id}
+          project={activeProj}
+          stages={vmodelStages}
+          selectedStageId={selectedVmStageId}
+          onSelectStage={setSelectedVmStageId}
+          vmMap={vmMap}
+          projectActiveItems={projectActiveItems}
+        />
       )}
 
       {/* SUBTAB 4: Dynamic ECR Sandbox + Prototypes & Experiments */}
       {subTab === 'ecr_proto' && (
-        <div className="space-y-5">
-          <EcrSandboxPanel project={activeProj} />
-          <PrototypeExperimentPanel project={activeProj} />
+        <div key={activeProj.id} className="space-y-5">
+          <EcrSandboxPanel key={activeProj.id} project={activeProj} />
+          <PrototypeExperimentPanel key={activeProj.id + "-samples"} project={activeProj} />
         </div>
       )}
 
-      <ProjectManagerModal
-        open={managerOpen}
-        project={activeProj}
-        onClose={() => setManagerOpen(false)}
-      />
+      <ProjectManagerModal open={managerOpen} project={activeProj} onClose={() => setManagerOpen(false)} />
     </div>
   );
 }

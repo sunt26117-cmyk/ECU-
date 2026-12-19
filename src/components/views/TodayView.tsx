@@ -1,3 +1,6 @@
+import { FocusOrder } from '../today/FocusOrder';
+import { FocusRecommendations } from '../today/FocusRecommendations';
+import { FocusPause, ResumeList } from '../today/FocusPause';
 import { isWaitingForExternalFeedback } from '../../engines/projectSummary';
 import { QuickReminderPopover } from '../reminders/QuickReminderPopover';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -11,14 +14,9 @@ import {
   PanelRightOpen,
   Sparkles,
   Star,
-  X,
 } from 'lucide-react';
 import { computeMilestoneWarnings } from '../../engines/contextAdvisor';
-import {
-  countDownstreamDependents,
-  recommendTodayTop3,
-  scoreWorkItemForToday,
-} from '../../engines/priorityScorer';
+import { countDownstreamDependents, scoreWorkItemForToday } from '../../engines/priorityScorer';
 import { formatReminderClock } from '../../engines/reminderEngine';
 import { getProjectColorKey } from '../../engines/workspaceConfigEngine';
 import { isEditableEventTarget, useWorkspace } from '../../store/useWorkspaceStore';
@@ -38,7 +36,6 @@ export function TodayView() {
     requestFocusField,
     toggleCompleteWorkItem,
     toggleFocusForDate,
-    setFocusIdsForDate,
     commandPaletteOpen,
     shortcutHelpOpen,
     eveningReviewOpen,
@@ -50,10 +47,10 @@ export function TodayView() {
     setActiveTab,
     openMindQuickMode,
     setActiveProject,
-    showNotice,
   } = useWorkspace();
 
   const [projectFilter, setProjectFilter] = useState<string>('ALL');
+  const [resumeOpen, setResumeOpen] = useState(false);
   const [browse, setBrowse] = useState(false);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
@@ -113,6 +110,11 @@ export function TodayView() {
   const planned = todayFocusIds.flatMap((id) => activeItems.filter((w) => w.id === id));
   const focusItems = planned.slice(0, 3);
   const heroFocusItem = focusItems[0];
+  const focusIds = focusItems.map((item) => item.id);
+  const switchChoices = [
+    ...focusItems.slice(1),
+    ...activeItems.filter((item) => !focusIds.includes(item.id)),
+  ];
   const secondaryFocusItems = focusItems.slice(1);
   const results = useMemo(() => {
     if (!browse) return [];
@@ -127,6 +129,7 @@ export function TodayView() {
             w.id,
             w.waitingOn,
             w.resume.firstStepBack,
+            w.resume.stoppedAt,
             w.commitment?.counterparty,
           ].some((v) => v?.toLowerCase().includes(text))
         )
@@ -200,6 +203,11 @@ export function TodayView() {
       }
 
       const activeId = kbCursorId && visibleOrderedIds.includes(kbCursorId) ? kbCursorId : null;
+      if (key === ' ' && e.target === document.body) {
+        e.preventDefault();
+        selectItem(activeId ?? visibleOrderedIds[0]);
+        return;
+      }
       if (!activeId) return;
 
       if (key === 'e') {
@@ -246,15 +254,6 @@ export function TodayView() {
     guideQuickDrawerOpen,
     selectedItemId,
   ]);
-
-  const recommendations = useMemo(() => recommendTodayTop3(data.workItems), [data.workItems]);
-
-  const handleAdoptTop3 = () => {
-    const ids = recommendations.map((r) => r.item.id);
-    setFocusIdsForDate(todayDate, ids);
-    setRecommendOpen(false);
-    showNotice('已采纳为今日 Top 3 重点');
-  };
 
   const renderRow = (item: WorkItem, isFocus: boolean) => {
     const activeCursorId =
@@ -317,17 +316,16 @@ export function TodayView() {
     : 0;
 
   return (
-    <div className="mx-auto w-full max-w-[1120px] px-4 sm:px-8 xl:px-12 pt-7 xl:pt-11 pb-32 space-y-6">
+    <div className="mx-auto w-full max-w-[1560px] px-4 sm:px-8 xl:px-12 pt-5 xl:pt-5 pb-24 md:pb-3 space-y-3">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-baseline gap-3">
           <h1 className="text-2xl font-semibold">{browse ? '全部事项' : '今天'}</h1>
           <span className="text-sm text-[var(--text-secondary)]">
             {todayDate.slice(5).replace('-', ' 月 ')} 日
-            {doneTodayCount > 0 && ' · 已完成 ' + doneTodayCount}
           </span>
         </div>
         <button
-          className="inline-flex items-center gap-2 text-sm text-[var(--text-secondary)]"
+          className="inline-flex items-center gap-2 rounded-lg bg-[var(--accent-solid)] px-4 py-2.5 text-sm font-medium text-[var(--on-accent)] hover:brightness-95"
           onClick={() => {
             setBrowse(!browse);
             setKbReminderId(null);
@@ -335,7 +333,7 @@ export function TodayView() {
           }}
         >
           <List size={17} />
-          {browse ? '返回今天' : '全部事项'}
+          {browse ? '返回今天' : '全部事项 · ' + activeItems.length}
         </button>
       </header>
       <QuickCaptureBar
@@ -343,7 +341,7 @@ export function TodayView() {
         isEveningWindow={isEveningWindow}
       />
       {browse ? (
-        <section className="space-y-4">
+        <section className="workbench-card space-y-4 p-4">
           <div className="flex flex-wrap gap-2 text-sm">
             <input
               className="workbench-input min-w-0 flex-1 basis-48"
@@ -393,80 +391,33 @@ export function TodayView() {
               }}
             />
           )}
-          <section aria-label="今日重点" className="space-y-4">
-            {/* Deterministic Local Priority Recommender Panel */}
-            {recommendOpen && (
-              <div className="rounded-xl border border-[var(--accent)]/30 bg-[var(--accent-soft)] p-4 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <h3 className="text-xs font-semibold text-[var(--text-primary)]">
-                      本地优先级推荐（Top 3）
-                    </h3>
-                    <p className="text-xs text-[var(--text-muted)]">
-                      依据节点阻塞、下游依赖、风险、死线、承诺与长周期预约本地加权计算，最终决定权归你。
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setRecommendOpen(false)}
-                    aria-label="关闭推荐面板"
-                    className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
-
-                {recommendations.length === 0 ? (
-                  <p className="text-xs text-[var(--text-muted)]">当前没有未完成的待排事项。</p>
-                ) : (
-                  <div className="space-y-2">
-                    {recommendations.map((rec, idx) => (
-                      <div
-                        key={rec.item.id}
-                        className="flex items-center justify-between gap-3 rounded-lg bg-[var(--bg-surface)] px-3.5 py-2.5 border border-[var(--border-hairline)]"
-                      >
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2 text-xs font-medium text-[var(--text-primary)]">
-                            <span className="font-mono-num text-[var(--accent)]">0{idx + 1}</span>
-                            <span className="truncate">{rec.item.title}</span>
-                          </div>
-                          <div className="mt-0.5 text-xs text-[var(--text-muted)]">
-                            {rec.item.project} · {rec.reason}
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => selectItem(rec.item.id)}
-                          className="shrink-0 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] whitespace-nowrap"
-                        >
-                          查看
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                {recommendations.length > 0 && (
-                  <div className="flex justify-end gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => setRecommendOpen(false)}
-                      className="rounded-md px-3 py-1.5 text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
-                    >
-                      暂不调整
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleAdoptTop3}
-                      className="rounded-md bg-[var(--accent-solid)] px-3.5 py-1.5 text-xs font-medium text-[var(--on-accent)] hover:brightness-[0.92]"
-                    >
-                      采纳为今日 Top 3
-                    </button>
-                  </div>
-                )}
+          <div className="today-layout">
+          <section aria-label="今日重点" className="workbench-card space-y-3 p-3 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-secondary)]">
+              <h2 className="text-sm font-semibold text-[var(--text-primary)]">今日重点</h2>
+              <div className="flex items-center gap-3">
+                <span>今日已完成 {doneTodayCount} 项</span>
+                <span
+                  className="h-1.5 w-16 overflow-hidden rounded-full bg-[var(--bg-active)] sm:w-24"
+                  role="progressbar"
+                  aria-label="今日已完成与剩余重点"
+                  aria-valuemin={0}
+                  aria-valuemax={Math.max(1, doneTodayCount + focusItems.length)}
+                  aria-valuenow={doneTodayCount}
+                >
+                  <span
+                    className="block h-full rounded-full bg-[var(--done-solid)]"
+                    style={{
+                      width:
+                        (100 * doneTodayCount) / Math.max(1, doneTodayCount + focusItems.length) +
+                        '%',
+                    }}
+                  />
+                </span>
+                <span>还剩 {focusItems.length} 项重点</span>
               </div>
-            )}
-
+            </div>
+            {recommendOpen && <FocusRecommendations onClose={() => setRecommendOpen(false)} />}
             {/* Focus Empty State with Action */}
             {focusItems.length === 0 ? (
               <EmptyState
@@ -479,137 +430,172 @@ export function TodayView() {
               <div className="space-y-2.5">
                 {/* Hero Focus Card for focusItems[0] */}
                 {heroFocusItem && (
-                  <div
-                    className={`relative rounded-xl p-5 sm:p-8 transition-colors ${
-                      heroSelected
-                        ? 'bg-[var(--bg-active)] border-[var(--accent)]/45'
-                        : heroKbFocused
-                          ? heroUrgent
-                            ? 'bg-[var(--bg-hover)] ring-1 ring-inset ring-[var(--accent)]/50'
-                            : 'bg-[var(--bg-hover)] before:absolute before:left-0 before:inset-y-1 before:w-[2px] before:rounded before:bg-[var(--accent)]'
-                          : 'bg-[var(--bg-focus-tint)]'
-                    } ${
-                      heroUrgent
-                        ? 'before:absolute before:left-0 before:inset-y-0 before:w-[3px] before:bg-[var(--sem-red)]'
-                        : ''
-                    }`}
-                  >
-                    <div className="flex flex-col gap-5">
-                      <button
-                        ref={(el) => {
-                          rowButtonRefs.current[heroFocusItem.id] = el;
-                        }}
-                        type="button"
-                        tabIndex={
-                          (kbCursorId ?? visibleOrderedIds[0]) === heroFocusItem.id ? 0 : -1
-                        }
-                        onClick={() => {
-                          setKbCursorId(heroFocusItem.id);
-                          selectItem(heroFocusItem.id);
-                        }}
-                        className="min-w-0 flex-1 text-left space-y-3"
-                      >
-                        <div className="flex flex-wrap items-center gap-2 text-xs">
-                          <span className="inline-flex items-center gap-1 font-semibold text-[var(--focus)]">
-                            <Crosshair className="h-3.5 w-3.5" />
-                            当前重点
-                          </span>
-                          <span className="inline-flex items-center gap-1.5 text-[var(--text-secondary)]">
-                            <ProjectMark
-                              colorKey={getProjectColorKey(heroFocusItem.project, data.projects)}
-                            />
-                            <span>{heroFocusItem.project}</span>
-                          </span>
-                          {nextReminder?.item === heroFocusItem && (
-                            <span className="inline-flex items-center gap-1">
-                              <Bell size={14} />
-                              {formatReminderClock(nextReminder.time)}
-                            </span>
-                          )}
-                          {(heroFocusItem.priority === 'P0' ||
-                            heroFocusItem.risk === 'Critical') && (
-                            <span className="font-mono-num font-semibold text-[var(--sem-red-text)]">
-                              {heroFocusItem.priority === 'P0' ? 'P0' : '高危'}
-                            </span>
-                          )}
-                          {heroFocusItem.isMilestoneBlocker && (
-                            <span className="text-[var(--text-muted)]">
-                              · 影响关键节点
-                              {heroDownstream > 0 ? `（阻塞 ${heroDownstream} 项）` : ''}
-                            </span>
-                          )}
-                        </div>
-
-                        <div className="text-xl sm:text-2xl font-semibold break-words leading-snug text-[var(--text-primary)]">
-                          {heroFocusItem.title}
-                        </div>
-
-                        {heroFocusItem.resume.firstStepBack && (
-                          <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
-                            下一步：{heroFocusItem.resume.firstStepBack}
-                          </p>
-                        )}
-                      </button>
-
-                      <div className="flex items-center justify-start gap-2 shrink-0">
-                        <div className="relative">
-                          <button
-                            aria-label="当前重点提醒"
-                            onClick={() => setKbReminderId(kbReminderId ? null : heroFocusItem.id)}
-                            className="p-2 text-[var(--text-secondary)]"
-                          >
-                            <Bell size={16} />
-                          </button>
-                          {kbReminderId === heroFocusItem.id && (
-                            <QuickReminderPopover
-                              itemId={heroFocusItem.id}
-                              dueDate={heroFocusItem.dueDate}
-                              onClose={() => setKbReminderId(null)}
-                            />
-                          )}
-                        </div>
+                  <FocusOrder ids={focusIds} id={heroFocusItem.id}>
+                    <div
+                      className={`relative rounded-lg border border-[var(--border-hairline)] p-4 sm:p-5 transition-colors ${
+                        heroSelected
+                          ? 'bg-[var(--bg-active)] border-[var(--accent)]/45'
+                          : heroKbFocused
+                            ? heroUrgent
+                              ? 'bg-[var(--bg-hover)] ring-1 ring-inset ring-[var(--accent)]/50'
+                              : 'bg-[var(--bg-hover)] before:absolute before:left-0 before:inset-y-1 before:w-[2px] before:rounded before:bg-[var(--accent)]'
+                            : 'bg-[var(--bg-focus-tint)]'
+                      } ${
+                        heroUrgent
+                          ? 'before:absolute before:left-0 before:inset-y-0 before:w-[3px] before:bg-[var(--sem-red)]'
+                          : ''
+                      }`}
+                    >
+                      <div className="flex flex-col gap-3">
                         <button
+                          ref={(el) => {
+                            rowButtonRefs.current[heroFocusItem.id] = el;
+                          }}
                           type="button"
-                          onClick={() => toggleFocusForDate(todayDate, heroFocusItem.id)}
-                          aria-label={`从今日重点移除「${heroFocusItem.title}」`}
-                          title="取消今日重点 (S)"
-                          className="rounded-md p-1.5 text-[var(--focus)] hover:bg-[var(--bg-hover)]"
-                        >
-                          <Star className="h-4 w-4 fill-current" />
-                        </button>
-                        <button
-                          type="button"
+                          tabIndex={
+                            (kbCursorId ?? visibleOrderedIds[0]) === heroFocusItem.id ? 0 : -1
+                          }
+                          onDoubleClick={() => requestFocusField(heroFocusItem.id, 'title')}
                           onClick={() => {
                             setKbCursorId(heroFocusItem.id);
                             selectItem(heroFocusItem.id);
                           }}
-                          className="inline-flex items-center gap-1 rounded-md border border-[var(--border-control)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)] whitespace-nowrap"
+                          className="min-w-0 flex-1 text-left space-y-3"
                         >
-                          <PanelRightOpen className="h-3.5 w-3.5" />
-                          详情
+                          <div className="flex flex-wrap items-center gap-2 pr-14 text-xs">
+                            <span className="inline-flex items-center gap-1 font-semibold text-[var(--focus)]">
+                              <Crosshair className="h-3.5 w-3.5" />
+                              当前重点
+                            </span>
+                            <span className="inline-flex min-w-0 items-center gap-1.5 break-all text-[var(--text-secondary)]">
+                              <ProjectMark
+                                colorKey={getProjectColorKey(heroFocusItem.project, data.projects)}
+                              />
+                              <span>{heroFocusItem.project}</span>
+                            </span>
+                            {nextReminder?.item === heroFocusItem && (
+                              <span className="inline-flex items-center gap-1">
+                                <Bell size={14} />
+                                {formatReminderClock(nextReminder.time)}
+                              </span>
+                            )}
+                            {(heroFocusItem.priority === 'P0' ||
+                              heroFocusItem.risk === 'Critical') && (
+                              <span className="font-mono-num font-semibold text-[var(--sem-red-text)]">
+                                {heroFocusItem.priority === 'P0' ? 'P0' : '高危'}
+                              </span>
+                            )}
+                            {heroFocusItem.isMilestoneBlocker && (
+                              <span className="text-[var(--text-muted)]">
+                                · 影响关键节点
+                                {heroDownstream > 0 ? `（阻塞 ${heroDownstream} 项）` : ''}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="text-xl sm:text-2xl font-semibold break-words leading-snug text-[var(--text-primary)]">
+                            {heroFocusItem.title}
+                          </div>
+
+                          {heroFocusItem.resume.stoppedAt && (
+                            <p className="line-clamp-2 break-words text-sm text-[var(--text-secondary)]">
+                              现场：{heroFocusItem.resume.stoppedAt}
+                            </p>
+                          )}
+                          {heroFocusItem.resume.firstStepBack && (
+                            <p className="line-clamp-2 break-words text-sm leading-relaxed text-[var(--text-secondary)]">
+                              下一步：{heroFocusItem.resume.firstStepBack}
+                            </p>
+                          )}
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => toggleCompleteWorkItem(heroFocusItem.id)}
-                          className="inline-flex items-center gap-1 rounded-md bg-[var(--done-solid)] px-3 py-1.5 text-xs font-medium text-[var(--on-accent)] hover:brightness-[0.92] whitespace-nowrap"
-                        >
-                          <Check className="h-3.5 w-3.5" />
-                          完成
-                        </button>
+
+                        <div className="flex flex-wrap items-center gap-1 sm:gap-2">
+                          <div className="relative">
+                            <button
+                              aria-label="当前重点提醒"
+                              onClick={() =>
+                                setKbReminderId(kbReminderId ? null : heroFocusItem.id)
+                              }
+                              className="flex items-center gap-1 p-2 text-xs text-[var(--text-secondary)]"
+                            >
+                              <Bell size={16} />
+                              提醒
+                            </button>
+                            {kbReminderId === heroFocusItem.id && (
+                              <QuickReminderPopover
+                                itemId={heroFocusItem.id}
+                                dueDate={heroFocusItem.dueDate}
+                                onClose={() => setKbReminderId(null)}
+                              />
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => toggleFocusForDate(todayDate, heroFocusItem.id)}
+                            aria-label={`从今日重点移除「${heroFocusItem.title}」`}
+                            title="取消今日重点 (S)"
+                            className="rounded-md p-1.5 text-[var(--focus)] hover:bg-[var(--bg-hover)]"
+                          >
+                            <Star className="h-4 w-4 fill-current" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setKbCursorId(heroFocusItem.id);
+                              selectItem(heroFocusItem.id);
+                            }}
+                            className="inline-flex items-center gap-1 rounded-md border border-[var(--border-control)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)] whitespace-nowrap"
+                          >
+                            <PanelRightOpen className="h-3.5 w-3.5" />
+                            详情
+                          </button>
+                          <FocusPause
+                            key={heroFocusItem.id}
+                            item={heroFocusItem}
+                            choices={switchChoices}
+                            onSwitch={(next) => {
+                              setResumeOpen(true);
+                              if (next) makeCurrent(next);
+                              else toggleFocusForDate(todayDate, heroFocusItem.id);
+                            }}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => toggleCompleteWorkItem(heroFocusItem.id)}
+                            className="inline-flex items-center gap-1 rounded-md bg-[var(--done-solid)] px-3 py-1.5 text-xs font-medium text-[var(--on-accent)] hover:brightness-[0.92] whitespace-nowrap"
+                          >
+                            <Check className="h-3.5 w-3.5" />
+                            完成
+                          </button>
+                        </div>
                       </div>
                     </div>
-                  </div>
+                  </FocusOrder>
                 )}
 
                 {secondaryFocusItems.length > 0 && (
-                  <div className="mt-7">
-                    <h2 className="mb-3 text-base font-semibold">接下来</h2>
-                    {secondaryFocusItems.map((item) => renderRow(item, true))}
+                  <div className="mt-4">
+                    <h2 className="mb-2 text-sm font-semibold">接下来</h2>
+                    {secondaryFocusItems.map((item) => (
+                      <FocusOrder key={item.id} ids={focusIds} id={item.id}>
+                        {renderRow(item, true)}
+                      </FocusOrder>
+                    ))}
                   </div>
                 )}
               </div>
             )}
           </section>
+          <div className="today-tools">
+          <ResumeList
+            items={switchChoices}
+            open={resumeOpen}
+            onToggle={setResumeOpen}
+            onResume={(item) => {
+              setResumeOpen(false);
+              makeCurrent(item);
+            }}
+          />
           <footer className="border-t border-[var(--border-hairline)] pt-3 space-y-3 text-sm">
             {nextReminder && !focusItems.includes(nextReminder.item) && (
               <button
@@ -645,6 +631,8 @@ export function TodayView() {
               </button>
             </div>
           </footer>
+          </div>
+          </div>
         </>
       )}
     </div>
