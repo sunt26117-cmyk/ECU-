@@ -163,6 +163,8 @@ export function TodayView() {
         e.isComposing ||
         e.keyCode === 229 ||
         reminderCenterOpen ||
+        document.querySelector('[aria-modal="true"]') ||
+        document.querySelector('[aria-label="快捷设置提醒"]') ||
         commandPaletteOpen ||
         shortcutHelpOpen ||
         eveningReviewOpen ||

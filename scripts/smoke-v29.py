@@ -60,6 +60,43 @@ def exercise(browser, url):
     page.get_by_label('关闭抽屉').first.click()
     print('drawer breakpoints, resize, fullscreen and reload passed')
 
+    # Generated in-memory fixtures, with no dependence on personal files or extra PDFs.
+    png = page.screenshot()
+    pdf = page.pdf()
+    hit('详情')
+    hit('附件 (0)')
+    page.locator('#work-item-drawer input[type=file][multiple]').set_input_files([
+        {'name': 'before.png', 'mimeType': 'image/png', 'buffer': png},
+        {'name': 'after.png', 'mimeType': 'image/png', 'buffer': png},
+        {'name': 'workbench.pdf', 'mimeType': 'application/pdf', 'buffer': pdf},
+    ])
+    hit('before.png')
+    viewer = page.get_by_role('dialog', name='离线文档全屏预览')
+    viewer.get_by_text('双图对比').click()
+    images = viewer.locator('img')
+    images.nth(1).wait_for()
+    page.keyboard.press('Control+k')
+    assert not page.get_by_label('关闭命令面板').count()
+    viewer.get_by_text('50%', exact=True).last.click()
+    assert images.first.bounding_box()['width'] == 720
+    viewer.get_by_label('下一个附件').click()
+    viewer.locator('img[alt="after.png"]').first.wait_for()
+    page.keyboard.press('Escape')
+    viewer.wait_for(state='hidden')
+    hit('workbench.pdf')
+    frame = viewer.locator('iframe')
+    frame.wait_for()
+    assert frame.get_attribute('src').startswith('blob:')
+    page.keyboard.press('Escape')
+    viewer.wait_for(state='hidden')
+    page.get_by_label('移除附件 workbench.pdf').click()
+    page.get_by_role('dialog', name='移除附件？').get_by_text('取消', exact=True).click()
+    page.get_by_label('移除附件 workbench.pdf').click()
+    hit('确认移除')
+    page.get_by_text('附件 (2)', exact=True).wait_for()
+    page.get_by_label('关闭抽屉').first.click()
+    print('attachment upload, fullscreen shortcuts, comparison, PDF and deletion passed')
+
     warnings = page.get_by_label('节点预警').locator('button')
     warnings.nth(1).click()
     step = page.locator('[aria-current=step]:visible')

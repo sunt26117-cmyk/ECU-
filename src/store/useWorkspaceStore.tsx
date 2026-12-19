@@ -833,6 +833,11 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (reminderCenterOpen || e.isComposing || e.keyCode === 229 || e.defaultPrevented) return;
+      // The preview owns keyboard focus. A palette opened behind it would trap Esc.
+      if (previewAttachment && e.key !== 'Escape') {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') e.preventDefault();
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setCommandPaletteOpen((v) => !v);
