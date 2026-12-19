@@ -12,6 +12,7 @@ import {
   createDemoSeedData,
   formatDateISO,
 } from '../data/demoSeed';
+import { isRetiredRecommendation } from '../data/principlesSeed';
 import { sanitizeLegacyContactPlaceholders } from '../data/sceneGuidesSeed';
 import {
   reconcileLegacyCompletedLinks,
@@ -131,7 +132,12 @@ function normalizeLoadedWorkspace(ws: WorkspaceData): WorkspaceData {
   const cleanedContacts = sanitizeLegacyContactPlaceholders(ws.contacts);
   const withContacts =
     cleanedContacts === ws.contacts ? ws : { ...ws, contacts: cleanedContacts };
-  return reconcileLegacyCompletedLinks(sanitizeGuideRuns(withContacts));
+  const principles = withContacts.principles.filter((item) => !isRetiredRecommendation(item));
+  const withoutRetiredBooks =
+    principles.length === withContacts.principles.length
+      ? withContacts
+      : { ...withContacts, principles };
+  return reconcileLegacyCompletedLinks(sanitizeGuideRuns(withoutRetiredBooks));
 }
 
 interface WorkspaceContextValue {

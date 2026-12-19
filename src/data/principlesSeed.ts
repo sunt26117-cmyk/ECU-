@@ -16,7 +16,7 @@ export const PRINCIPLE_SECTIONS: PrincipleSectionMeta[] = [
   { id: 'hw_rules', label: '车载硬件准则', groups: ['hw_design', 'hw_debug', 'hw_change', 'hw_close'], subtitle: '设计 · 排查 · 变更 · 关闭' },
   { id: 'advanced_rules', label: '高级工作规则', groups: ['advanced_rules'], subtitle: '12 条系统化工程方法论' },
   { id: 'trainings', label: '三套思维训练', groups: ['training_judgment', 'training_decisive', 'training_boundary'], subtitle: '独立判断 · 遇事决断 · 工作边界' },
-  { id: 'quotes_books', label: '经典书摘与经文', groups: ['quotes_books'], subtitle: '经典摘录与常读经文' },
+  { id: 'quotes_books', label: '摘录与经文', groups: ['quotes_books'], subtitle: '保留的摘录与经文' },
   { id: 'custom', label: '我的自定义准则', groups: ['custom'], subtitle: '从实战经验中提炼的个人准则' },
 ];
 
@@ -234,7 +234,7 @@ export function isRetiredRecommendation(item: PrincipleItem) {
 
 export function isPersonalRecommendation(item: PrincipleItem) {
   return item.group === 'quotes_books' && Boolean(originalRecommendation(item)) &&
-    (Boolean(item.favorite) || !isRetiredRecommendation(item));
+    !isRetiredRecommendation(item);
 }
 
 // 6. 10 大沟通场景话术模板 (commTemplates)
