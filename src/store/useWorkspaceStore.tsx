@@ -1,0 +1,2656 @@
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import {
+  createDefaultVModelMap,
+  createDemoSeedData,
+  formatDateISO,
+} from '../data/demoSeed';
+import type { CsvImportPreview } from '../engines/csvCodec';
+import {
+  buildNextRecurringWorkItem,
+  canTransitionWorkItemStatus,
+  convertWorkItemKindPure,
+} from '../engines/recurrenceEngine';
+import {
+  acknowledgeReminderOnItem,
+  cancelReminderOnItem,
+  detectMissedWhileAway,
+  playOfflineAlertChime,
+  scanDueReminders,
+  snoozeReminderOnItem,
+  type FiredReminderEntry,
+} from '../engines/reminderEngine';
+import {
+  exportFullBackupJson,
+  exportPreMigrationSnapshot,
+  isBackupOverdue,
+  restoreAttachmentsFromBackup,
+} from '../storage/backup';
+import { clearAllFileRecords, getAllFileRecords } from '../storage/idbFiles';
+import {
+  buildMigrationPreview,
+  detectLegacyLocalStorage,
+  isLegacyBackupPayload,
+  verifyMigrationIntegrity,
+} from '../storage/migration';
+import {
+  createPersistenceController,
+  readLastActiveAt,
+  V26_STORAGE_KEY,
+  writeLastActiveAt,
+} from '../storage/persistence';
+import { createTabLockController, type TabLockController } from '../storage/tabLock';
+import {
+  clearSampleDataPure,
+  cycleVModelState,
+  deleteProjectWithStrategyPure,
+  getVModelItemState,
+  pickNextProjectColor,
+  renameProjectCascadePure,
+  resolveVModelStages,
+  type DeleteProjectStrategy,
+} from '../engines/workspaceConfigEngine';
+import type {
+  AttachmentMeta,
+  CollabContact,
+  EcrHistoryEntry,
+  EngineeringDecision,
+  ExperienceRecord,
+  MigrationPreviewReport,
+  NavTab,
+  PrincipleItem,
+  ProjectColorKey,
+  ProjectProfile,
+  PrototypeRecord,
+  QuickNote,
+  ReminderItem,
+  ReminderLevel,
+  ReminderRepeat,
+  SceneGuide,
+  VModelCheckItem,
+  WorkItem,
+  WorkItemKind,
+  WorkspaceBackupV26,
+  WorkspaceCustomConfig,
+  WorkspaceData,
+  WorkspaceSettings,
+} from '../types/schema';
+
+export interface CompletionPromptState {
+  item: WorkItem;
+}
+
+export interface ToastNoticeAction {
+  label: string;
+  onClick: () => void;
+}
+
+export interface ToastNotice {
+  id: string;
+  message: string;
+  tone?: 'info' | 'warning' | 'error';
+  action?: ToastNoticeAction;
+}
+
+export interface FocusFieldRequest {
+  itemId: string;
+  field: 'verificationEvidence';
+  ts: number;
+}
+
+interface WorkspaceContextValue {
+  data: WorkspaceData;
+  todayDate: string;
+  activeTab: NavTab;
+  setActiveTab: (tab: NavTab) => void;
+  quickCaptureTrigger: number;
+  requestQuickCapture: () => void;
+  selectedItemId: string | null;
+  selectItem: (id: string | null) => void;
+  focusFieldRequest: FocusFieldRequest | null;
+  clearFocusFieldRequest: () => void;
+  flushNow: () => boolean;
+  lastSavedAt: number | null;
+  storageError: string | null;
+  dismissStorageError: () => void;
+  backupOverdue: boolean;
+  // Cross-tab read-only protection
+  isReadOnlyTab: boolean;
+  readOnlyReason: string | null;
+  takeoverWriteLock: () => Promise<void>;
+  // Modals & Drawers
+  commandPaletteOpen: boolean;
+  setCommandPaletteOpen: (open: boolean) => void;
+  shortcutHelpOpen: boolean;
+  setShortcutHelpOpen: (open: boolean) => void;
+  eveningReviewOpen: boolean;
+  setEveningReviewOpen: (open: boolean) => void;
+  meetingModalOpen: boolean;
+  setMeetingModalOpen: (open: boolean) => void;
+  settingsModalOpen: boolean;
+  setSettingsModalOpen: (open: boolean) => void;
+  guideQuickDrawerOpen: boolean;
+  setGuideQuickDrawerOpen: (open: boolean) => void;
+  previewAttachment: AttachmentMeta | null;
+  setPreviewAttachment: (att: AttachmentMeta | null) => void;
+  // Migration & CSV import
+  migrationPreview: MigrationPreviewReport | null;
+  dismissMigrationPreview: () => void;
+  confirmMigration: () => void;
+  importJsonFile: (file: File) => Promise<void>;
+  applyCsvImport: (preview: CsvImportPreview) => { inserted: number; updated: number };
+  // Reminders
+  firedReminders: FiredReminderEntry[];
+  missedWhileAwayCount: number;
+  reminderModalDismissed: boolean;
+  setReminderModalDismissed: (v: boolean) => void;
+  addReminder: (
+    itemId: string,
+    triggerAt: string,
+    level: ReminderLevel,
+    note?: string,
+    repeat?: ReminderRepeat
+  ) => void;
+  acknowledgeReminder: (
+    itemId: string,
+    reminderId: string,
+    nextFollowUpAt?: string
+  ) => void;
+  snoozeReminder: (itemId: string, reminderId: string, newTriggerAt: string) => void;
+  cancelReminder: (itemId: string, reminderId: string) => void;
+  // Work Items CRUD
+  createWorkItem: (
+    partial: Partial<WorkItem> & { title: string; kind?: WorkItemKind }
+  ) => WorkItem;
+  updateWorkItem: (id: string, patch: Partial<WorkItem>) => boolean;
+  deleteWorkItem: (id: string) => void;
+  toggleCompleteWorkItem: (id: string) => boolean;
+  convertWorkItemKind: (
+    id: string,
+    targetKind: Extract<WorkItemKind, 'task' | 'issue'>
+  ) => void;
+  createLinkedWorkItem: (
+    parentId: string,
+    kind: Extract<WorkItemKind, 'task' | 'issue'>
+  ) => WorkItem | null;
+  addWorkItemLog: (itemId: string, text: string) => void;
+  toggleFocusForDate: (date: string, itemId: string) => void;
+  setFocusIdsForDate: (date: string, ids: string[]) => void;
+  markEveningChecked: (date: string) => void;
+  completionPrompt: CompletionPromptState | null;
+  dismissCompletionPrompt: () => void;
+  // Pending Knowledge Inbox & Prefill
+  pendingKnowledgeItems: WorkItem[];
+  removePendingKnowledge: (itemId: string) => void;
+  prefillExperienceSource: WorkItem | null;
+  startExperienceFromWorkItem: (item: WorkItem) => void;
+  clearPrefillExperienceSource: () => void;
+  // Projects & V-Model & Prototypes & ECR
+  addProject: (
+    name: string,
+    phase: ProjectProfile['phase'],
+    goal: string,
+    color?: ProjectColorKey
+  ) => void;
+  updateProject: (projectName: string, patch: Partial<ProjectProfile>) => void;
+  renameAndUpdateProject: (
+    oldName: string,
+    patch: Partial<ProjectProfile>
+  ) => { ok: boolean; error?: string };
+  deleteProject: (
+    projectName: string,
+    strategy: DeleteProjectStrategy
+  ) => { ok: boolean; error?: string };
+  setActiveProject: (name: string) => void;
+  toggleVModelItem: (projectName: string, stageId: string, itemId: string) => void;
+  cycleVModelItemState: (projectName: string, stageId: string, itemId: string) => void;
+  updateVModelItem: (
+    projectName: string,
+    stageId: string,
+    itemId: string,
+    patch: Partial<VModelCheckItem>
+  ) => void;
+  addVModelItem: (projectName: string, stageId: string, text: string) => void;
+  deleteVModelItem: (projectName: string, stageId: string, itemId: string) => void;
+  addPrototype: (proto: Omit<PrototypeRecord, 'id' | 'updatedAt'>) => void;
+  updatePrototype: (id: string, patch: Partial<PrototypeRecord>) => void;
+  deletePrototype: (id: string) => void;
+  addEcrHistory: (entry: Omit<EcrHistoryEntry, 'id' | 'createdAt'>) => void;
+  toggleEcrChecklist: (key: string) => void;
+  // Custom Rules & Sample Cleanup
+  updateCustomConfig: (
+    updater: (prev: WorkspaceCustomConfig) => WorkspaceCustomConfig
+  ) => void;
+  resetEcrConfigToDefault: () => void;
+  clearSampleData: () => void;
+  // Guides & Contacts
+  upsertSceneGuide: (guide: SceneGuide) => void;
+  deleteSceneGuide: (id: string) => void;
+  reorderSceneGuide: (id: string, direction: 'up' | 'down') => void;
+  upsertContact: (contact: CollabContact) => void;
+  deleteContact: (id: string) => void;
+  // Knowledge (EDR / Experience / Notes)
+  upsertDecision: (
+    dec: Omit<EngineeringDecision, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
+  ) => EngineeringDecision;
+  deleteDecision: (id: string) => void;
+  upsertExperience: (
+    exp: Omit<ExperienceRecord, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
+  ) => ExperienceRecord;
+  toggleExperienceStar: (id: string) => void;
+  deleteExperience: (id: string) => void;
+  upsertNote: (
+    note: Omit<QuickNote, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
+  ) => QuickNote;
+  deleteNote: (id: string) => void;
+  // Principles
+  togglePrincipleFavorite: (id: string) => void;
+  addCustomPrinciple: (title: string, content: string, favorite?: boolean) => void;
+  deletePrinciple: (id: string) => void;
+  // Settings & Notices
+  updateSettings: (patch: Partial<WorkspaceSettings>) => void;
+  toggleTheme: () => void;
+  notice: ToastNotice | null;
+  notices: ToastNotice[];
+  dismissNotice: (id?: string) => void;
+  showNotice: (
+    message: string,
+    tone?: ToastNotice['tone'],
+    options?: { action?: ToastNoticeAction; durationMs?: number }
+  ) => string;
+  resetDemoData: () => void;
+  resetDemoDataWithBackup: () => Promise<{ ok: boolean; backupFilename?: string; error?: string }>;
+}
+
+const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
+
+export function generateWorkItemId(kind: WorkItemKind, existing: WorkItem[]): string {
+  const prefix = kind === 'issue' ? 'ISS' : kind === 'quickMemo' ? 'MEMO' : 'HW';
+  const used = new Set(existing.map((it) => it.id));
+  let maxNum = 0;
+  for (const it of existing) {
+    const m = it.id.match(new RegExp(`^${prefix}-(\\d+)$`));
+    if (m) {
+      const n = parseInt(m[1], 10);
+      if (n > maxNum) maxNum = n;
+    }
+  }
+  let candidateNum = maxNum + 1;
+  let candidate = `${prefix}-${String(candidateNum).padStart(3, '0')}`;
+  while (used.has(candidate)) {
+    candidateNum += 1;
+    candidate = `${prefix}-${String(candidateNum).padStart(3, '0')}`;
+  }
+  return candidate;
+}
+
+export function isEditableEventTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  if (target.isContentEditable) return true;
+  return Boolean(target.closest('[contenteditable="true"]'));
+}
+
+export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
+  const [storageError, setStorageError] = useState<string | null>(null);
+  const [lastSavedAt, setLastSavedAt] = useState<number | null>(null);
+  const [todayDate, setTodayDate] = useState<string>(() => formatDateISO(new Date()));
+  const [isReadOnlyTab, setIsReadOnlyTab] = useState(false);
+  const [readOnlyReason, setReadOnlyReason] = useState<string | null>(null);
+  const isReadOnlyRef = useRef(false);
+  isReadOnlyRef.current = isReadOnlyTab;
+
+  const tabLockRef = useRef<TabLockController | null>(null);
+
+  const persistenceRef = useRef(
+    createPersistenceController(
+      (msg) => setStorageError(msg),
+      (revision) => {
+        setLastSavedAt(Date.now());
+        tabLockRef.current?.notifyCommitted(revision);
+      }
+    )
+  );
+
+  const [data, setData] = useState<WorkspaceData>(() => {
+    const saved = persistenceRef.current.loadSaved();
+    if (saved) return saved;
+    return createDemoSeedData();
+  });
+
+  const dataRef = useRef<WorkspaceData>(data);
+  dataRef.current = data;
+
+  // Hydration gate: queue mutations arriving before IndexedDB resolves so we never clobber newer IDB data
+  const hydratedRef = useRef(false);
+  const pendingHydrationUpdatersRef = useRef<
+    Array<{ updater: (prev: WorkspaceData) => WorkspaceData; immediate: boolean }>
+  >([]);
+
+  const [activeTab, setActiveTab] = useState<NavTab>('today');
+  const [quickCaptureTrigger, setQuickCaptureTrigger] = useState(0);
+  const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+  const [focusFieldRequest, setFocusFieldRequest] = useState<FocusFieldRequest | null>(
+    null
+  );
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [shortcutHelpOpen, setShortcutHelpOpen] = useState(false);
+  const [eveningReviewOpen, setEveningReviewOpen] = useState(false);
+  const [meetingModalOpen, setMeetingModalOpen] = useState(false);
+  const [settingsModalOpen, setSettingsModalOpen] = useState(false);
+  const [guideQuickDrawerOpen, setGuideQuickDrawerOpen] = useState(false);
+  const [previewAttachment, setPreviewAttachment] = useState<AttachmentMeta | null>(null);
+  const [migrationPreview, setMigrationPreview] = useState<MigrationPreviewReport | null>(
+    null
+  );
+  const [firedReminders, setFiredReminders] = useState<FiredReminderEntry[]>([]);
+  const [missedWhileAwayCount, setMissedWhileAwayCount] = useState(0);
+  const [reminderModalDismissed, setReminderModalDismissed] = useState(false);
+  const [completionPrompt, setCompletionPrompt] = useState<CompletionPromptState | null>(
+    null
+  );
+  const [prefillExperienceSource, setPrefillExperienceSource] =
+    useState<WorkItem | null>(null);
+
+  // Multi-slot Undo Toast Queue (up to 4 visible, each independently dismissible/undoable)
+  const [notices, setNotices] = useState<ToastNotice[]>([]);
+  const noticeTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+
+  const dismissNotice = useCallback((id?: string) => {
+    if (!id) {
+      for (const t of noticeTimersRef.current.values()) clearTimeout(t);
+      noticeTimersRef.current.clear();
+      setNotices([]);
+      return;
+    }
+    const timer = noticeTimersRef.current.get(id);
+    if (timer) {
+      clearTimeout(timer);
+      noticeTimersRef.current.delete(id);
+    }
+    setNotices((prev) => prev.filter((n) => n.id !== id));
+  }, []);
+
+  const showNotice = useCallback(
+    (
+      message: string,
+      tone: ToastNotice['tone'] = 'info',
+      options?: { action?: ToastNoticeAction; durationMs?: number }
+    ): string => {
+      const id = `toast_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const duration = options?.durationMs ?? (options?.action ? 6000 : 4000);
+      const entry: ToastNotice = {
+        id,
+        message,
+        tone,
+        action: options?.action
+          ? {
+              label: options.action.label,
+              onClick: () => {
+                options.action?.onClick();
+                dismissNotice(id);
+              },
+            }
+          : undefined,
+      };
+      setNotices((prev) => [...prev.slice(-3), entry]);
+      const timer = setTimeout(() => {
+        noticeTimersRef.current.delete(id);
+        setNotices((prev) => prev.filter((n) => n.id !== id));
+      }, duration);
+      noticeTimersRef.current.set(id, timer);
+      return id;
+    },
+    [dismissNotice]
+  );
+
+  const requestQuickCapture = useCallback(() => {
+    setActiveTab('today');
+    setQuickCaptureTrigger((n) => n + 1);
+  }, []);
+
+  const commitData = useCallback(
+    (updater: (prev: WorkspaceData) => WorkspaceData, immediate = false) => {
+      if (isReadOnlyRef.current) {
+        showNotice('当前窗口处于只读保护模式，请点击顶部「接管编辑权」后再修改', 'warning');
+        return;
+      }
+
+      if (!hydratedRef.current) {
+        pendingHydrationUpdatersRef.current.push({ updater, immediate });
+      }
+
+      setData((prev) => {
+        const computed = updater(prev);
+        if (computed === prev) return prev;
+        const next: WorkspaceData = {
+          ...computed,
+          revision: (prev.revision ?? 0) + 1,
+        };
+        dataRef.current = next;
+        if (hydratedRef.current) {
+          if (immediate) {
+            persistenceRef.current.flushNow(next);
+          } else {
+            persistenceRef.current.scheduleSave(next);
+          }
+          setLastSavedAt(Date.now());
+        }
+        return next;
+      });
+    },
+    [showNotice]
+  );
+
+  const flushNow = useCallback(() => {
+    if (isReadOnlyRef.current) return true;
+    const ok = persistenceRef.current.flushNow(dataRef.current);
+    if (ok) setLastSavedAt(Date.now());
+    return ok;
+  }, []);
+
+  // Hydrate from IndexedDB on mount with monotonic revision check & queued mutation replay
+  useEffect(() => {
+    let active = true;
+    persistenceRef.current
+      .hydrateFromIdb()
+      .then((idbData) => {
+        if (!active) return;
+        hydratedRef.current = true;
+        const queued = pendingHydrationUpdatersRef.current.splice(0);
+
+        if (idbData) {
+          const curRev = dataRef.current.revision ?? 0;
+          const idbRev = idbData.revision ?? 0;
+          let base = idbRev >= curRev ? idbData : dataRef.current;
+
+          if (queued.length > 0 && !isReadOnlyRef.current) {
+            for (const q of queued) {
+              const updated = q.updater(base);
+              if (updated !== base) {
+                base = { ...updated, revision: (base.revision ?? 0) + 1 };
+              }
+            }
+            persistenceRef.current.flushNow(base);
+          }
+          dataRef.current = base;
+          setData(base);
+        } else if (queued.length > 0 && !isReadOnlyRef.current) {
+          persistenceRef.current.flushNow(dataRef.current);
+        }
+      })
+      .catch(() => {
+        hydratedRef.current = true;
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Cross-tab exclusive write lock (Web Locks API + BroadcastChannel/TTL fallback)
+  useEffect(() => {
+    const controller = createTabLockController({
+      onRoleChange: (isWriter, reason) => {
+        setIsReadOnlyTab(!isWriter);
+        setReadOnlyReason(isWriter ? null : reason ?? '检测到已在另一标签页打开，当前处于只读保护模式');
+        if (isWriter) {
+          // Reload latest revision from IDB when becoming writer
+          persistenceRef.current.hydrateFromIdb().then((latest) => {
+            if (latest && (latest.revision ?? 0) > (dataRef.current.revision ?? 0)) {
+              dataRef.current = latest;
+              setData(latest);
+            }
+          });
+        }
+      },
+      onRemoteCommit: (remoteRevision) => {
+        if (isReadOnlyRef.current && remoteRevision > (dataRef.current.revision ?? 0)) {
+          persistenceRef.current.hydrateFromIdb().then((latest) => {
+            if (latest && (latest.revision ?? 0) > (dataRef.current.revision ?? 0)) {
+              dataRef.current = latest;
+              setData(latest);
+            }
+          });
+        }
+      },
+    });
+    tabLockRef.current = controller;
+    return () => {
+      controller.dispose();
+      tabLockRef.current = null;
+    };
+  }, []);
+
+  const takeoverWriteLock = useCallback(async () => {
+    tabLockRef.current?.requestTakeover();
+    const latest = await persistenceRef.current.hydrateFromIdb();
+    if (latest && (latest.revision ?? 0) >= (dataRef.current.revision ?? 0)) {
+      dataRef.current = latest;
+      setData(latest);
+    }
+    setIsReadOnlyTab(false);
+    setReadOnlyReason(null);
+    showNotice('已接管当前窗口编辑权，并同步最新数据');
+  }, [showNotice]);
+
+  // Sync theme class on <html>
+  useEffect(() => {
+    const root = document.documentElement;
+    if (data.settings.theme === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+  }, [data.settings.theme]);
+
+  // Detect legacy V12-V25 localStorage on first mount if no V26 state was stored yet
+  useEffect(() => {
+    if (typeof localStorage === 'undefined') return;
+    const hasV26 =
+      Boolean(localStorage.getItem(V26_STORAGE_KEY)) ||
+      Boolean(localStorage.getItem('ecu_workbench_v26_meta'));
+    if (!hasV26) {
+      const legacySnapshot = detectLegacyLocalStorage(localStorage);
+      if (legacySnapshot) {
+        getAllFileRecords()
+          .then((files) => {
+            const report = buildMigrationPreview(
+              legacySnapshot,
+              'localStorage',
+              files.length
+            );
+            setMigrationPreview(report);
+          })
+          .catch(() => {
+            const report = buildMigrationPreview(legacySnapshot, 'localStorage', 0);
+            setMigrationPreview(report);
+          });
+      }
+    }
+  }, []);
+
+  // Midnight rollover check (daily focus auto-reset across midnight)
+  useEffect(() => {
+    const checkDate = () => {
+      const current = formatDateISO(new Date());
+      setTodayDate((prev) => (prev === current ? prev : current));
+    };
+    const timer = setInterval(checkDate, 60_000);
+    window.addEventListener('focus', checkDate);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', checkDate);
+    };
+  }, []);
+
+  // Mandatory flush on page hide / beforeunload + standalone lastActiveAt micro-key update
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        writeLastActiveAt();
+        if (!isReadOnlyRef.current) {
+          persistenceRef.current.flushNow(dataRef.current);
+        }
+      }
+    };
+    const handleBeforeUnload = () => {
+      writeLastActiveAt();
+      if (!isReadOnlyRef.current) {
+        persistenceRef.current.flushNow(dataRef.current);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    const activeTimer = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        writeLastActiveAt();
+      }
+    }, 30_000);
+    return () => {
+      clearInterval(activeTimer);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+    };
+  }, []);
+
+  // Reminder scanner: 10s interval + visibilitychange / focus wakeup catch-up compensation
+  const runReminderScan = useCallback(
+    (isWakeOrBoot = false) => {
+      const nowMs = Date.now();
+      const prevActiveIso = isWakeOrBoot ? readLastActiveAt() : null;
+      const res = scanDueReminders(dataRef.current.workItems, nowMs);
+      setFiredReminders(res.allFired);
+
+      if (isWakeOrBoot) {
+        const missed = detectMissedWhileAway(res.allFired, prevActiveIso, nowMs);
+        if (missed.length > 0) {
+          setMissedWhileAwayCount(missed.length);
+          const hasPopup = missed.some(
+            (f) => f.reminder.level === 'important' || f.reminder.level === 'urgent'
+          );
+          if (hasPopup) setReminderModalDismissed(false);
+        }
+        writeLastActiveAt(new Date(nowMs).toISOString());
+      }
+
+      if (res.newlyFired.length > 0) {
+        if (!isReadOnlyRef.current) {
+          commitData((prev) => ({ ...prev, workItems: res.workItems }), true);
+        }
+        const hasPopup = res.newlyFired.some(
+          (f) => f.reminder.level === 'important' || f.reminder.level === 'urgent'
+        );
+        if (hasPopup) {
+          setReminderModalDismissed(false);
+          const hasUrgent = res.newlyFired.some((f) => f.reminder.level === 'urgent');
+          if (dataRef.current.settings.soundEnabled) {
+            playOfflineAlertChime(hasUrgent);
+          }
+          if (
+            hasUrgent &&
+            dataRef.current.settings.browserNotificationsEnabled &&
+            typeof Notification !== 'undefined' &&
+            Notification.permission === 'granted'
+          ) {
+            const first = res.newlyFired[0];
+            try {
+              new Notification(`强提醒：${first.workItemTitle}`, {
+                body: first.reminder.note || `${first.workItemProject} 到点提醒`,
+              });
+            } catch {
+              // ignore notification error
+            }
+          }
+        }
+      }
+    },
+    [commitData]
+  );
+
+  useEffect(() => {
+    runReminderScan(true);
+    const interval = setInterval(() => runReminderScan(false), 10000);
+    const onWake = () => {
+      if (document.visibilityState === 'visible') {
+        runReminderScan(true);
+      }
+    };
+    const onFocus = () => runReminderScan(true);
+    document.addEventListener('visibilitychange', onWake);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', onWake);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [runReminderScan]);
+
+  // Title blink for active fired urgent reminders
+  useEffect(() => {
+    const urgentCount = firedReminders.filter(
+      (f) => f.reminder.level === 'urgent'
+    ).length;
+    const baseTitle = 'ECU 硬件工程工作台 V26';
+    if (urgentCount === 0) {
+      document.title = baseTitle;
+      return;
+    }
+    let toggle = false;
+    const timer = setInterval(() => {
+      toggle = !toggle;
+      document.title = toggle
+        ? `【${urgentCount}条强提醒到期】${baseTitle}`
+        : baseTitle;
+    }, 1200);
+    return () => {
+      clearInterval(timer);
+      document.title = baseTitle;
+    };
+  }, [firedReminders]);
+
+  // Global keyboard shortcuts: Ctrl+K / Cmd+K, Shift+/ (?) Help, and Esc layered closing
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandPaletteOpen((v) => !v);
+        return;
+      }
+      if (
+        e.key === '?' &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        !isEditableEventTarget(e.target)
+      ) {
+        e.preventDefault();
+        setShortcutHelpOpen((v) => !v);
+        return;
+      }
+      if (e.key === 'Escape') {
+        if (previewAttachment) {
+          setPreviewAttachment(null);
+        } else if (shortcutHelpOpen) {
+          setShortcutHelpOpen(false);
+        } else if (commandPaletteOpen) {
+          setCommandPaletteOpen(false);
+        } else if (eveningReviewOpen) {
+          setEveningReviewOpen(false);
+        } else if (meetingModalOpen) {
+          setMeetingModalOpen(false);
+        } else if (settingsModalOpen) {
+          setSettingsModalOpen(false);
+        } else if (guideQuickDrawerOpen) {
+          setGuideQuickDrawerOpen(false);
+        } else if (selectedItemId) {
+          if (!isReadOnlyRef.current) {
+            persistenceRef.current.flushNow(dataRef.current);
+          }
+          setSelectedItemId(null);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    previewAttachment,
+    shortcutHelpOpen,
+    commandPaletteOpen,
+    eveningReviewOpen,
+    meetingModalOpen,
+    settingsModalOpen,
+    guideQuickDrawerOpen,
+    selectedItemId,
+  ]);
+
+  const selectItem = useCallback((id: string | null) => {
+    if (!isReadOnlyRef.current) {
+      persistenceRef.current.flushNow(dataRef.current);
+    }
+    setSelectedItemId(id);
+  }, []);
+
+  // WorkItem CRUD
+  const createWorkItem = useCallback(
+    (partial: Partial<WorkItem> & { title: string; kind?: WorkItemKind }): WorkItem => {
+      const nowIso = new Date().toISOString();
+      const kind: WorkItemKind = partial.kind ?? 'task';
+      const id = partial.id || generateWorkItemId(kind, dataRef.current.workItems);
+      const newItem: WorkItem = {
+        id,
+        kind,
+        title: partial.title.trim() || '未命名事项',
+        project: partial.project || dataRef.current.settings.activeProject || 'E68',
+        category: partial.category || '综合事务',
+        status: partial.status || (partial.waitingOn ? '等待外部' : '未开始'),
+        priority: partial.priority || 'P2',
+        risk: partial.risk || 'Medium',
+        projectPhase: partial.projectPhase,
+        ecrStage: partial.ecrStage,
+        triggers: partial.triggers,
+        ecrChecked: partial.ecrChecked,
+        dueDate: partial.dueDate,
+        doneDate: partial.doneDate,
+        waitingOn: partial.waitingOn,
+        waitingContactId: partial.waitingContactId,
+        followUpDate: partial.followUpDate,
+        followUpCount: partial.followUpCount ?? (partial.waitingOn ? 1 : 0),
+        commitment: partial.commitment,
+        isMilestoneBlocker: partial.isMilestoneBlocker,
+        blocksOthers: partial.blocksOthers,
+        needsLeadTime: partial.needsLeadTime,
+        blockedByIds: partial.blockedByIds,
+        parentId: partial.parentId,
+        checklist: partial.checklist,
+        recurrence: partial.recurrence,
+        resume: partial.resume ?? {
+          stoppedAt: '',
+          ruledOut: '',
+          firstStepBack: '',
+          updatedAt: nowIso,
+        },
+        description: partial.description ?? '',
+        deliverable: partial.deliverable,
+        symptom: partial.symptom,
+        rootCause: partial.rootCause,
+        correctiveAction: partial.correctiveAction,
+        verificationEvidence: partial.verificationEvidence,
+        closeConclusion: partial.closeConclusion,
+        hypotheses: partial.hypotheses ?? (kind === 'issue' ? [] : undefined),
+        experiments: partial.experiments ?? (kind === 'issue' ? [] : undefined),
+        reminders: partial.reminders ?? [],
+        attachments: partial.attachments ?? [],
+        logs: partial.logs ?? [],
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+      commitData(
+        (prev) => ({
+          ...prev,
+          workItems: [newItem, ...prev.workItems],
+        }),
+        true
+      );
+      return newItem;
+    },
+    [commitData]
+  );
+
+  // Unified store-level Issue verification gate on updateWorkItem
+  const updateWorkItem = useCallback(
+    (id: string, patch: Partial<WorkItem>): boolean => {
+      const target = dataRef.current.workItems.find((it) => it.id === id);
+      if (!target) return false;
+
+      if (patch.status) {
+        const effectiveKind = patch.kind ?? target.kind;
+        const gate = canTransitionWorkItemStatus(
+          { kind: effectiveKind, verificationEvidence: target.verificationEvidence },
+          patch.status,
+          patch.verificationEvidence
+        );
+        if (!gate.allowed) {
+          setSelectedItemId(id);
+          setFocusFieldRequest({
+            itemId: id,
+            field: 'verificationEvidence',
+            ts: Date.now(),
+          });
+          showNotice(gate.reason || '问题关闭前请先填写验证证据', 'warning');
+          return false;
+        }
+      }
+
+      const nowIso = new Date().toISOString();
+      const todayStr = formatDateISO(new Date());
+      const wasDone = target.status === '已完成' || target.status === '已关闭';
+      const willBeDone =
+        patch.status === '已完成' || patch.status === '已关闭';
+
+      const enrichedPatch: Partial<WorkItem> = { ...patch };
+      if (!wasDone && willBeDone) {
+        enrichedPatch.prevStatus = target.status;
+        enrichedPatch.doneDate = patch.doneDate ?? todayStr;
+      } else if (wasDone && patch.status && !willBeDone) {
+        enrichedPatch.doneDate = undefined;
+      }
+
+      commitData((prev) => {
+        const nextPending =
+          !wasDone && willBeDone
+            ? Array.from(new Set([id, ...(prev.pendingKnowledgeIds ?? [])]))
+            : prev.pendingKnowledgeIds;
+        return {
+          ...prev,
+          pendingKnowledgeIds: nextPending,
+          workItems: prev.workItems.map((it) =>
+            it.id === id ? { ...it, ...enrichedPatch, updatedAt: nowIso } : it
+          ),
+        };
+      });
+
+      if (!wasDone && willBeDone) {
+        setCompletionPrompt({ item: { ...target, ...enrichedPatch, updatedAt: nowIso } });
+      }
+      return true;
+    },
+    [commitData, showNotice]
+  );
+
+  const deleteWorkItem = useCallback(
+    (id: string) => {
+      const idx = dataRef.current.workItems.findIndex((it) => it.id === id);
+      if (idx === -1) return;
+      const deletedItem = dataRef.current.workItems[idx];
+
+      // Capture cross-references for referential undo restore
+      const focusDates = Object.entries(dataRef.current.dailyPlans)
+        .filter(([, plan]) => plan.focusIds.includes(id))
+        .map(([date]) => date);
+      const dependentBlockedIds = dataRef.current.workItems
+        .filter((it) => it.id !== id && it.blockedByIds?.includes(id))
+        .map((it) => it.id);
+      const childParentIds = dataRef.current.workItems
+        .filter((it) => it.id !== id && it.parentId === id)
+        .map((it) => it.id);
+      const wasPendingKnowledge = (dataRef.current.pendingKnowledgeIds ?? []).includes(id);
+
+      if (selectedItemId === id) setSelectedItemId(null);
+      commitData(
+        (prev) => {
+          const nextPlans = { ...prev.dailyPlans };
+          for (const d of focusDates) {
+            const p = nextPlans[d];
+            if (p) {
+              nextPlans[d] = {
+                ...p,
+                focusIds: p.focusIds.filter((fid) => fid !== id),
+              };
+            }
+          }
+          return {
+            ...prev,
+            workItems: prev.workItems
+              .filter((it) => it.id !== id)
+              .map((it) => {
+                let nextIt = it;
+                if (it.blockedByIds?.includes(id)) {
+                  nextIt = {
+                    ...nextIt,
+                    blockedByIds: it.blockedByIds.filter((bid) => bid !== id),
+                  };
+                }
+                if (it.parentId === id) {
+                  nextIt = { ...nextIt, parentId: undefined };
+                }
+                return nextIt;
+              }),
+            dailyPlans: nextPlans,
+            pendingKnowledgeIds: (prev.pendingKnowledgeIds ?? []).filter(
+              (pid) => pid !== id
+            ),
+          };
+        },
+        true
+      );
+      showNotice(`已删除「${deletedItem.title}」`, 'info', {
+        durationMs: 6000,
+        action: {
+          label: '撤销',
+          onClick: () => {
+            commitData((prev) => {
+              if (prev.workItems.some((it) => it.id === deletedItem.id)) return prev;
+              const nextItems = prev.workItems.map((it) => {
+                let restored = it;
+                if (
+                  dependentBlockedIds.includes(it.id) &&
+                  !it.blockedByIds?.includes(deletedItem.id)
+                ) {
+                  restored = {
+                    ...restored,
+                    blockedByIds: [...(it.blockedByIds ?? []), deletedItem.id],
+                  };
+                }
+                if (childParentIds.includes(it.id) && !it.parentId) {
+                  restored = { ...restored, parentId: deletedItem.id };
+                }
+                return restored;
+              });
+              nextItems.splice(Math.min(idx, nextItems.length), 0, deletedItem);
+
+              const nextPlans = { ...prev.dailyPlans };
+              for (const d of focusDates) {
+                const p = nextPlans[d] ?? { date: d, focusIds: [] };
+                if (!p.focusIds.includes(deletedItem.id)) {
+                  nextPlans[d] = { ...p, focusIds: [...p.focusIds, deletedItem.id] };
+                }
+              }
+              return {
+                ...prev,
+                workItems: nextItems,
+                dailyPlans: nextPlans,
+                pendingKnowledgeIds: wasPendingKnowledge
+                  ? Array.from(
+                      new Set([deletedItem.id, ...(prev.pendingKnowledgeIds ?? [])])
+                    )
+                  : prev.pendingKnowledgeIds,
+              };
+            }, true);
+            showNotice(`已恢复「${deletedItem.title}」`);
+          },
+        },
+      });
+    },
+    [commitData, selectedItemId, showNotice]
+  );
+
+  const toggleCompleteWorkItem = useCallback(
+    (id: string): boolean => {
+      const target = dataRef.current.workItems.find((it) => it.id === id);
+      if (!target) return false;
+      const isDone = target.status === '已完成' || target.status === '已关闭';
+      const prevStatus = target.status;
+      const prevDoneDate = target.doneDate;
+      const nowIso = new Date().toISOString();
+      const todayStr = formatDateISO(new Date());
+
+      const nextStatus = isDone
+        ? target.prevStatus &&
+          target.prevStatus !== '已完成' &&
+          target.prevStatus !== '已关闭'
+          ? target.prevStatus
+          : '进行中'
+        : target.kind === 'issue'
+        ? '已关闭'
+        : '已完成';
+
+      // Enforce Issue verification gate at store layer
+      if (!isDone) {
+        const gate = canTransitionWorkItemStatus(target, nextStatus);
+        if (!gate.allowed) {
+          setSelectedItemId(id);
+          setFocusFieldRequest({
+            itemId: id,
+            field: 'verificationEvidence',
+            ts: Date.now(),
+          });
+          showNotice(gate.reason || '问题关闭前请先填写验证证据', 'warning');
+          return false;
+        }
+      }
+
+      // Compute idempotent next recurring occurrence when completing
+      let spawnedItem: WorkItem | null = null;
+      if (!isDone && target.recurrence) {
+        const nextId = generateWorkItemId(target.kind, dataRef.current.workItems);
+        spawnedItem = buildNextRecurringWorkItem(
+          target,
+          dataRef.current.workItems,
+          nextId,
+          todayStr,
+          nowIso
+        );
+      }
+
+      const updatedItem: WorkItem = {
+        ...target,
+        status: nextStatus,
+        prevStatus: isDone ? undefined : prevStatus,
+        doneDate: isDone ? undefined : todayStr,
+        generatedNextId: spawnedItem ? spawnedItem.id : target.generatedNextId,
+        updatedAt: nowIso,
+      };
+
+      commitData(
+        (prev) => {
+          const mapped = prev.workItems.map((it) => (it.id === id ? updatedItem : it));
+          const nextItems = spawnedItem ? [spawnedItem, ...mapped] : mapped;
+          const nextPending = !isDone
+            ? Array.from(new Set([id, ...(prev.pendingKnowledgeIds ?? [])]))
+            : (prev.pendingKnowledgeIds ?? []).filter((pid) => pid !== id);
+          return {
+            ...prev,
+            workItems: nextItems,
+            pendingKnowledgeIds: nextPending,
+          };
+        },
+        true
+      );
+
+      if (!isDone) {
+        setCompletionPrompt({ item: updatedItem });
+        const spawnedId = spawnedItem?.id;
+        showNotice(
+          spawnedItem
+            ? `已完成「${target.title}」，已生成下期（${spawnedItem.dueDate}）`
+            : `已完成「${target.title}」`,
+          'info',
+          {
+            durationMs: 6000,
+            action: {
+              label: '撤销',
+              onClick: () => {
+                commitData(
+                  (prev) => ({
+                    ...prev,
+                    workItems: prev.workItems
+                      .filter((it) => !spawnedId || it.id !== spawnedId)
+                      .map((it) =>
+                        it.id === id
+                          ? {
+                              ...it,
+                              status: prevStatus,
+                              prevStatus: target.prevStatus,
+                              doneDate: prevDoneDate,
+                              generatedNextId: target.generatedNextId,
+                              updatedAt: new Date().toISOString(),
+                            }
+                          : it
+                      ),
+                    pendingKnowledgeIds: (prev.pendingKnowledgeIds ?? []).filter(
+                      (pid) => pid !== id
+                    ),
+                  }),
+                  true
+                );
+                setCompletionPrompt((cp) => (cp?.item.id === id ? null : cp));
+                showNotice(`已撤销完成「${target.title}」`);
+              },
+            },
+          }
+        );
+      }
+      return true;
+    },
+    [commitData, showNotice]
+  );
+
+  const convertWorkItemKind = useCallback(
+    (id: string, targetKind: Extract<WorkItemKind, 'task' | 'issue'>) => {
+      const target = dataRef.current.workItems.find((it) => it.id === id);
+      if (!target || target.kind === targetKind) return;
+      const beforeSnapshot = { ...target };
+      const converted = convertWorkItemKindPure(target, targetKind);
+      commitData(
+        (prev) => ({
+          ...prev,
+          workItems: prev.workItems.map((it) => (it.id === id ? converted : it)),
+        }),
+        true
+      );
+      showNotice(
+        `已无损转为${targetKind === 'issue' ? '问题' : '任务'}「${target.title}」`,
+        'info',
+        {
+          durationMs: 6000,
+          action: {
+            label: '撤销',
+            onClick: () => {
+              commitData(
+                (prev) => ({
+                  ...prev,
+                  workItems: prev.workItems.map((it) =>
+                    it.id === id ? beforeSnapshot : it
+                  ),
+                }),
+                true
+              );
+              showNotice(`已还原原类型「${target.title}」`);
+            },
+          },
+        }
+      );
+    },
+    [commitData, showNotice]
+  );
+
+  const createLinkedWorkItem = useCallback(
+    (
+      parentId: string,
+      kind: Extract<WorkItemKind, 'task' | 'issue'>
+    ): WorkItem | null => {
+      const parent = dataRef.current.workItems.find((it) => it.id === parentId);
+      if (!parent) return null;
+      const label = kind === 'issue' ? '关联问题' : '关联任务';
+      const created = createWorkItem({
+        kind,
+        title: `${parent.title} — ${label}`,
+        project: parent.project,
+        category: parent.category,
+        projectPhase: parent.projectPhase,
+        priority: parent.priority,
+        parentId: parent.id,
+        description: kind === 'task' ? `关联自 ${parent.id}：${parent.title}` : '',
+        symptom: kind === 'issue' ? `关联自 ${parent.id}：${parent.title}` : undefined,
+      });
+      setSelectedItemId(created.id);
+      showNotice(`已创建${label}（${created.id}）并与 ${parent.id} 双向关联`);
+      return created;
+    },
+    [createWorkItem, showNotice]
+  );
+
+  const addWorkItemLog = useCallback(
+    (itemId: string, text: string) => {
+      const clean = text.trim();
+      if (!clean) return;
+      const nowIso = new Date().toISOString();
+      commitData(
+        (prev) => ({
+          ...prev,
+          workItems: prev.workItems.map((it) =>
+            it.id === itemId
+              ? {
+                  ...it,
+                  logs: [
+                    {
+                      id: `log_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+                      text: clean,
+                      createdAt: nowIso,
+                    },
+                    ...it.logs,
+                  ],
+                  updatedAt: nowIso,
+                }
+              : it
+          ),
+        }),
+        true
+      );
+    },
+    [commitData]
+  );
+
+  const toggleFocusForDate = useCallback(
+    (date: string, itemId: string) => {
+      commitData((prev) => {
+        const plan = prev.dailyPlans[date] ?? { date, focusIds: [] };
+        const exists = plan.focusIds.includes(itemId);
+        const focusIds = exists
+          ? plan.focusIds.filter((x) => x !== itemId)
+          : [...plan.focusIds, itemId];
+        return {
+          ...prev,
+          dailyPlans: {
+            ...prev.dailyPlans,
+            [date]: { ...plan, focusIds },
+          },
+        };
+      }, true);
+    },
+    [commitData]
+  );
+
+  const setFocusIdsForDate = useCallback(
+    (date: string, ids: string[]) => {
+      commitData((prev) => {
+        const plan = prev.dailyPlans[date] ?? { date, focusIds: [] };
+        return {
+          ...prev,
+          dailyPlans: {
+            ...prev.dailyPlans,
+            [date]: { ...plan, focusIds: Array.from(new Set(ids)) },
+          },
+        };
+      }, true);
+    },
+    [commitData]
+  );
+
+  const markEveningChecked = useCallback(
+    (date: string) => {
+      commitData((prev) => {
+        const plan = prev.dailyPlans[date] ?? { date, focusIds: [] };
+        return {
+          ...prev,
+          dailyPlans: {
+            ...prev.dailyPlans,
+            [date]: { ...plan, eveningCheckedAt: new Date().toISOString() },
+          },
+        };
+      }, true);
+    },
+    [commitData]
+  );
+
+  // Pending knowledge inbox helpers
+  const removePendingKnowledge = useCallback(
+    (itemId: string) => {
+      commitData(
+        (prev) => ({
+          ...prev,
+          pendingKnowledgeIds: (prev.pendingKnowledgeIds ?? []).filter(
+            (id) => id !== itemId
+          ),
+        }),
+        true
+      );
+    },
+    [commitData]
+  );
+
+  const startExperienceFromWorkItem = useCallback((item: WorkItem) => {
+    setPrefillExperienceSource(item);
+    setCompletionPrompt(null);
+    setActiveTab('knowledge');
+  }, []);
+
+  const pendingKnowledgeItems = useMemo(() => {
+    const ids = data.pendingKnowledgeIds ?? [];
+    if (ids.length === 0) return [];
+    const byId = new Map(data.workItems.map((it) => [it.id, it]));
+    return ids
+      .map((id) => byId.get(id))
+      .filter((it): it is WorkItem => Boolean(it));
+  }, [data.pendingKnowledgeIds, data.workItems]);
+
+  // Reminders actions
+  const addReminder = useCallback(
+    (
+      itemId: string,
+      triggerAt: string,
+      level: ReminderLevel,
+      note?: string,
+      repeat?: ReminderRepeat
+    ) => {
+      const nowIso = new Date().toISOString();
+      const newRem: ReminderItem = {
+        id: `rem_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        triggerAt,
+        level,
+        note: note?.trim() || undefined,
+        repeat: repeat && repeat !== 'none' ? repeat : undefined,
+        status: 'scheduled',
+        createdAt: nowIso,
+      };
+      commitData(
+        (prev) => ({
+          ...prev,
+          workItems: prev.workItems.map((it) =>
+            it.id === itemId
+              ? { ...it, reminders: [...it.reminders, newRem], updatedAt: nowIso }
+              : it
+          ),
+        }),
+        true
+      );
+      setTimeout(() => runReminderScan(false), 50);
+    },
+    [commitData, runReminderScan]
+  );
+
+  const acknowledgeReminder = useCallback(
+    (itemId: string, reminderId: string, nextFollowUpAt?: string) => {
+      commitData(
+        (prev) => ({
+          ...prev,
+          workItems: prev.workItems.map((it) =>
+            it.id === itemId
+              ? acknowledgeReminderOnItem(it, reminderId, { nextFollowUpAt })
+              : it
+          ),
+        }),
+        true
+      );
+      setTimeout(() => runReminderScan(false), 30);
+    },
+    [commitData, runReminderScan]
+  );
+
+  const snoozeReminder = useCallback(
+    (itemId: string, reminderId: string, newTriggerAt: string) => {
+      commitData(
+        (prev) => ({
+          ...prev,
+          workItems: prev.workItems.map((it) =>
+            it.id === itemId
+              ? snoozeReminderOnItem(it, reminderId, newTriggerAt)
+              : it
+          ),
+        }),
+        true
+      );
+      setTimeout(() => runReminderScan(false), 30);
+    },
+    [commitData, runReminderScan]
+  );
+
+  const cancelReminder = useCallback(
+    (itemId: string, reminderId: string) => {
+      commitData(
+        (prev) => ({
+          ...prev,
+          workItems: prev.workItems.map((it) =>
+            it.id === itemId ? cancelReminderOnItem(it, reminderId) : it
+          ),
+        }),
+        true
+      );
+      setTimeout(() => runReminderScan(false), 30);
+    },
+    [commitData, runReminderScan]
+  );
+
+  // Projects & V-Model
+  const addProject = useCallback(
+    (
+      name: string,
+      phase: ProjectProfile['phase'],
+      goal: string,
+      color?: ProjectColorKey
+    ) => {
+      const clean = name.trim();
+      if (!clean) return;
+      const nowIso = new Date().toISOString();
+      commitData((prev) => {
+        if (prev.projects.some((p) => p.name === clean)) return prev;
+        const stages = resolveVModelStages(prev.customConfig);
+        return {
+          ...prev,
+          projects: [
+            ...prev.projects,
+            {
+              id: `proj_${Date.now()}`,
+              name: clean,
+              phase,
+              color: color ?? pickNextProjectColor(prev.projects),
+              goal: goal.trim() || `推进 ${clean} 阶段交付`,
+              milestones: [],
+              updatedAt: nowIso,
+            },
+          ],
+          vmProjects: {
+            ...prev.vmProjects,
+            [clean]: createDefaultVModelMap({}, stages),
+          },
+          settings: { ...prev.settings, activeProject: clean },
+        };
+      }, true);
+    },
+    [commitData]
+  );
+
+  const updateProject = useCallback(
+    (projectName: string, patch: Partial<ProjectProfile>) => {
+      const nowIso = new Date().toISOString();
+      commitData((prev) => ({
+        ...prev,
+        projects: prev.projects.map((p) =>
+          p.name === projectName ? { ...p, ...patch, updatedAt: nowIso } : p
+        ),
+      }));
+    },
+    [commitData]
+  );
+
+  const renameAndUpdateProject = useCallback(
+    (oldName: string, patch: Partial<ProjectProfile>) => {
+      const res = renameProjectCascadePure(dataRef.current, oldName, patch);
+      if (!res.ok || !res.nextData) {
+        if (res.error) showNotice(res.error, 'warning');
+        return { ok: false, error: res.error };
+      }
+      commitData(() => res.nextData!, true);
+      const nextName = (patch.name ?? oldName).trim();
+      showNotice(
+        nextName !== oldName
+          ? `已将项目「${oldName}」更名为「${nextName}」，并级联同步全部关联记录`
+          : `已更新项目「${oldName}」设置`
+      );
+      return { ok: true };
+    },
+    [commitData, showNotice]
+  );
+
+  const deleteProject = useCallback(
+    (projectName: string, strategy: DeleteProjectStrategy) => {
+      const snapshotBefore = dataRef.current;
+      const res = deleteProjectWithStrategyPure(snapshotBefore, projectName, strategy);
+      if (!res.ok || !res.nextData) {
+        if (res.error) showNotice(res.error, 'warning');
+        return { ok: false, error: res.error };
+      }
+      if (
+        selectedItemId &&
+        !res.nextData.workItems.some((w) => w.id === selectedItemId)
+      ) {
+        setSelectedItemId(null);
+      }
+      commitData(() => res.nextData!, true);
+      showNotice(
+        strategy.mode === 'migrate'
+          ? `已删除项目「${projectName}」，名下记录已迁移至「${strategy.targetProject}」`
+          : `已删除项目「${projectName}」及其名下全部关联记录`,
+        'info',
+        {
+          durationMs: 6000,
+          action: {
+            label: '撤销',
+            onClick: () => {
+              commitData(() => snapshotBefore, true);
+              showNotice(`已恢复项目「${projectName}」及全部关联记录`);
+            },
+          },
+        }
+      );
+      return { ok: true };
+    },
+    [commitData, selectedItemId, showNotice]
+  );
+
+  const setActiveProject = useCallback(
+    (name: string) => {
+      commitData((prev) => ({
+        ...prev,
+        settings: { ...prev.settings, activeProject: name },
+      }));
+    },
+    [commitData]
+  );
+
+  const toggleVModelItem = useCallback(
+    (projectName: string, stageId: string, itemId: string) => {
+      commitData((prev) => {
+        const stages = resolveVModelStages(prev.customConfig);
+        const projMap = prev.vmProjects[projectName] ?? createDefaultVModelMap({}, stages);
+        const list = projMap[stageId] ?? [];
+        return {
+          ...prev,
+          vmProjects: {
+            ...prev.vmProjects,
+            [projectName]: {
+              ...projMap,
+              [stageId]: list.map((x) => {
+                if (x.id !== itemId) return x;
+                const nextDone = !x.done;
+                return { ...x, done: nextDone, state: nextDone ? 'done' : 'todo' };
+              }),
+            },
+          },
+        };
+      }, true);
+    },
+    [commitData]
+  );
+
+  const cycleVModelItemState = useCallback(
+    (projectName: string, stageId: string, itemId: string) => {
+      commitData((prev) => {
+        const stages = resolveVModelStages(prev.customConfig);
+        const projMap = prev.vmProjects[projectName] ?? createDefaultVModelMap({}, stages);
+        const list = projMap[stageId] ?? [];
+        return {
+          ...prev,
+          vmProjects: {
+            ...prev.vmProjects,
+            [projectName]: {
+              ...projMap,
+              [stageId]: list.map((x) => {
+                if (x.id !== itemId) return x;
+                const nextState = cycleVModelState(getVModelItemState(x));
+                return { ...x, state: nextState, done: nextState === 'done' };
+              }),
+            },
+          },
+        };
+      }, true);
+    },
+    [commitData]
+  );
+
+  const updateVModelItem = useCallback(
+    (
+      projectName: string,
+      stageId: string,
+      itemId: string,
+      patch: Partial<VModelCheckItem>
+    ) => {
+      commitData((prev) => {
+        const stages = resolveVModelStages(prev.customConfig);
+        const projMap = prev.vmProjects[projectName] ?? createDefaultVModelMap({}, stages);
+        const list = projMap[stageId] ?? [];
+        return {
+          ...prev,
+          vmProjects: {
+            ...prev.vmProjects,
+            [projectName]: {
+              ...projMap,
+              [stageId]: list.map((x) => {
+                if (x.id !== itemId) return x;
+                const merged = { ...x, ...patch };
+                if (patch.state) {
+                  merged.done = patch.state === 'done';
+                } else if (typeof patch.done === 'boolean') {
+                  merged.state = patch.done ? 'done' : 'todo';
+                }
+                return merged;
+              }),
+            },
+          },
+        };
+      }, true);
+    },
+    [commitData]
+  );
+
+  const addVModelItem = useCallback(
+    (projectName: string, stageId: string, text: string) => {
+      const clean = text.trim();
+      if (!clean) return;
+      commitData((prev) => {
+        const stages = resolveVModelStages(prev.customConfig);
+        const projMap = prev.vmProjects[projectName] ?? createDefaultVModelMap({}, stages);
+        const list: VModelCheckItem[] = projMap[stageId] ?? [];
+        return {
+          ...prev,
+          vmProjects: {
+            ...prev.vmProjects,
+            [projectName]: {
+              ...projMap,
+              [stageId]: [
+                ...list,
+                {
+                  id: `vm_${stageId}_${Date.now()}`,
+                  text: clean,
+                  done: false,
+                  state: 'todo',
+                },
+              ],
+            },
+          },
+        };
+      }, true);
+    },
+    [commitData]
+  );
+
+  const deleteVModelItem = useCallback(
+    (projectName: string, stageId: string, itemId: string) => {
+      const projMap = dataRef.current.vmProjects[projectName];
+      const list = projMap?.[stageId] ?? [];
+      const idx = list.findIndex((x) => x.id === itemId);
+      if (idx === -1) return;
+      const deleted = list[idx];
+      commitData((prev) => {
+        const stages = resolveVModelStages(prev.customConfig);
+        const pm = prev.vmProjects[projectName] ?? createDefaultVModelMap({}, stages);
+        const ls = pm[stageId] ?? [];
+        return {
+          ...prev,
+          vmProjects: {
+            ...prev.vmProjects,
+            [projectName]: {
+              ...pm,
+              [stageId]: ls.filter((x) => x.id !== itemId),
+            },
+          },
+        };
+      }, true);
+      showNotice(`已删除检查项「${deleted.text}」`, 'info', {
+        durationMs: 6000,
+        action: {
+          label: '撤销',
+          onClick: () => {
+            commitData((prev) => {
+              const stages = resolveVModelStages(prev.customConfig);
+              const pm = prev.vmProjects[projectName] ?? createDefaultVModelMap({}, stages);
+              const ls = [...(pm[stageId] ?? [])];
+              if (ls.some((x) => x.id === deleted.id)) return prev;
+              ls.splice(Math.min(idx, ls.length), 0, deleted);
+              return {
+                ...prev,
+                vmProjects: {
+                  ...prev.vmProjects,
+                  [projectName]: { ...pm, [stageId]: ls },
+                },
+              };
+            }, true);
+          },
+        },
+      });
+    },
+    [commitData, showNotice]
+  );
+
+  // Configurable Rules Layer & Sample Data Cleanup
+  const updateCustomConfig = useCallback(
+    (updater: (prev: WorkspaceCustomConfig) => WorkspaceCustomConfig) => {
+      commitData(
+        (prev) => ({
+          ...prev,
+          customConfig: updater(prev.customConfig ?? {}),
+        }),
+        true
+      );
+    },
+    [commitData]
+  );
+
+  const resetEcrConfigToDefault = useCallback(() => {
+    commitData(
+      (prev) => ({
+        ...prev,
+        customConfig: {
+          ...(prev.customConfig ?? {}),
+          ecr: undefined,
+        },
+      }),
+      true
+    );
+    showNotice('已恢复车规默认 ECR 阶段、触发事件与交付物影响矩阵预设');
+  }, [commitData, showNotice]);
+
+  const clearSampleData = useCallback(() => {
+    const snapshotBefore = dataRef.current;
+    const { nextData, removedTotal, removedProjects } = clearSampleDataPure(snapshotBefore);
+    if (removedTotal === 0 && removedProjects === 0) {
+      showNotice('当前工作区没有需要清除的内置示例数据');
+      return;
+    }
+    if (selectedItemId && !nextData.workItems.some((w) => w.id === selectedItemId)) {
+      setSelectedItemId(null);
+    }
+    commitData(() => nextData, true);
+    showNotice(
+      `已清除 ${removedTotal} 条内置示例记录${
+        removedProjects > 0 ? `及 ${removedProjects} 个空示例项目` : ''
+      }，你的个人录入已完整保留`,
+      'info',
+      {
+        durationMs: 6000,
+        action: {
+          label: '撤销',
+          onClick: () => {
+            commitData(() => snapshotBefore, true);
+            showNotice('已恢复示例数据');
+          },
+        },
+      }
+    );
+  }, [commitData, selectedItemId, showNotice]);
+
+  // Prototypes & ECR
+  const addPrototype = useCallback(
+    (proto: Omit<PrototypeRecord, 'id' | 'updatedAt'>) => {
+      commitData(
+        (prev) => ({
+          ...prev,
+          prototypes: [
+            {
+              ...proto,
+              id: `proto_${Date.now()}`,
+              updatedAt: new Date().toISOString(),
+            },
+            ...prev.prototypes,
+          ],
+        }),
+        true
+      );
+    },
+    [commitData]
+  );
+
+  const updatePrototype = useCallback(
+    (id: string, patch: Partial<PrototypeRecord>) => {
+      commitData((prev) => ({
+        ...prev,
+        prototypes: prev.prototypes.map((p) =>
+          p.id === id ? { ...p, ...patch, updatedAt: new Date().toISOString() } : p
+        ),
+      }));
+    },
+    [commitData]
+  );
+
+  const deletePrototype = useCallback(
+    (id: string) => {
+      const idx = dataRef.current.prototypes.findIndex((p) => p.id === id);
+      if (idx === -1) return;
+      const deleted = dataRef.current.prototypes[idx];
+      commitData(
+        (prev) => ({
+          ...prev,
+          prototypes: prev.prototypes.filter((p) => p.id !== id),
+        }),
+        true
+      );
+      showNotice(`已删除样机「${deleted.version} #${deleted.serialNo}」`, 'info', {
+        durationMs: 6000,
+        action: {
+          label: '撤销',
+          onClick: () => {
+            commitData((prev) => {
+              if (prev.prototypes.some((p) => p.id === deleted.id)) return prev;
+              const next = [...prev.prototypes];
+              next.splice(Math.min(idx, next.length), 0, deleted);
+              return { ...prev, prototypes: next };
+            }, true);
+          },
+        },
+      });
+    },
+    [commitData, showNotice]
+  );
+
+  const addEcrHistory = useCallback(
+    (entry: Omit<EcrHistoryEntry, 'id' | 'createdAt'>) => {
+      commitData(
+        (prev) => ({
+          ...prev,
+          ecrHistory: [
+            {
+              ...entry,
+              id: `ecrh_${Date.now()}`,
+              createdAt: new Date().toISOString(),
+            },
+            ...prev.ecrHistory,
+          ],
+        }),
+        true
+      );
+    },
+    [commitData]
+  );
+
+  const toggleEcrChecklist = useCallback(
+    (key: string) => {
+      commitData((prev) => ({
+        ...prev,
+        ecrChecklistDone: {
+          ...prev.ecrChecklistDone,
+          [key]: !prev.ecrChecklistDone[key],
+        },
+      }));
+    },
+    [commitData]
+  );
+
+  // Guides & Contacts (with referential undo!)
+  const upsertSceneGuide = useCallback(
+    (guide: SceneGuide) => {
+      commitData((prev) => {
+        const exists = prev.sceneGuides.some((g) => g.id === guide.id);
+        return {
+          ...prev,
+          sceneGuides: exists
+            ? prev.sceneGuides.map((g) => (g.id === guide.id ? guide : g))
+            : [guide, ...prev.sceneGuides],
+        };
+      }, true);
+    },
+    [commitData]
+  );
+
+  const deleteSceneGuide = useCallback(
+    (id: string) => {
+      const idx = dataRef.current.sceneGuides.findIndex((g) => g.id === id);
+      if (idx === -1) return;
+      const deleted = dataRef.current.sceneGuides[idx];
+      commitData(
+        (prev) => ({
+          ...prev,
+          sceneGuides: prev.sceneGuides.filter((g) => g.id !== id),
+        }),
+        true
+      );
+      showNotice(`已删除场景指南「${deleted.title}」`, 'info', {
+        durationMs: 6000,
+        action: {
+          label: '撤销',
+          onClick: () => {
+            commitData((prev) => {
+              if (prev.sceneGuides.some((g) => g.id === deleted.id)) return prev;
+              const next = [...prev.sceneGuides];
+              next.splice(Math.min(idx, next.length), 0, deleted);
+              return { ...prev, sceneGuides: next };
+            }, true);
+          },
+        },
+      });
+    },
+    [commitData, showNotice]
+  );
+
+  const reorderSceneGuide = useCallback(
+    (id: string, direction: 'up' | 'down') => {
+      commitData((prev) => {
+        const idx = prev.sceneGuides.findIndex((g) => g.id === id);
+        if (idx === -1) return prev;
+        const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+        if (targetIdx < 0 || targetIdx >= prev.sceneGuides.length) return prev;
+        const next = [...prev.sceneGuides];
+        const [moved] = next.splice(idx, 1);
+        next.splice(targetIdx, 0, moved);
+        return { ...prev, sceneGuides: next };
+      }, true);
+    },
+    [commitData]
+  );
+
+  const upsertContact = useCallback(
+    (contact: CollabContact) => {
+      commitData((prev) => {
+        const exists = prev.contacts.some((c) => c.id === contact.id);
+        return {
+          ...prev,
+          contacts: exists
+            ? prev.contacts.map((c) => (c.id === contact.id ? contact : c))
+            : [contact, ...prev.contacts],
+        };
+      }, true);
+    },
+    [commitData]
+  );
+
+  const deleteContact = useCallback(
+    (id: string) => {
+      const idx = dataRef.current.contacts.findIndex((c) => c.id === id);
+      if (idx === -1) return;
+      const deleted = dataRef.current.contacts[idx];
+      // Snapshot workItems linked via waitingContactId
+      const linkedWorkItemIds = dataRef.current.workItems
+        .filter((it) => it.waitingContactId === id)
+        .map((it) => it.id);
+
+      commitData(
+        (prev) => ({
+          ...prev,
+          contacts: prev.contacts.filter((c) => c.id !== id),
+          workItems: prev.workItems.map((it) =>
+            it.waitingContactId === id ? { ...it, waitingContactId: undefined } : it
+          ),
+        }),
+        true
+      );
+      showNotice(`已删除协作人「${deleted.primaryPerson}」`, 'info', {
+        durationMs: 6000,
+        action: {
+          label: '撤销',
+          onClick: () => {
+            commitData((prev) => {
+              if (prev.contacts.some((c) => c.id === deleted.id)) return prev;
+              const nextContacts = [...prev.contacts];
+              nextContacts.splice(Math.min(idx, nextContacts.length), 0, deleted);
+              return {
+                ...prev,
+                contacts: nextContacts,
+                workItems: prev.workItems.map((it) =>
+                  linkedWorkItemIds.includes(it.id)
+                    ? { ...it, waitingContactId: deleted.id }
+                    : it
+                ),
+              };
+            }, true);
+          },
+        },
+      });
+    },
+    [commitData, showNotice]
+  );
+
+  // Knowledge CRUD (with undo!)
+  const upsertDecision = useCallback(
+    (
+      dec: Omit<EngineeringDecision, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
+    ): EngineeringDecision => {
+      const nowIso = new Date().toISOString();
+      const existing = dec.id
+        ? dataRef.current.decisions.find((d) => d.id === dec.id)
+        : undefined;
+      const full: EngineeringDecision = {
+        ...dec,
+        id: dec.id || `edr_${Date.now()}`,
+        createdAt: existing?.createdAt ?? nowIso,
+        updatedAt: nowIso,
+      };
+      commitData(
+        (prev) => ({
+          ...prev,
+          decisions: existing
+            ? prev.decisions.map((d) => (d.id === full.id ? full : d))
+            : [full, ...prev.decisions],
+          pendingKnowledgeIds: dec.sourceItemId
+            ? (prev.pendingKnowledgeIds ?? []).filter((pid) => pid !== dec.sourceItemId)
+            : prev.pendingKnowledgeIds,
+        }),
+        true
+      );
+      return full;
+    },
+    [commitData]
+  );
+
+  const deleteDecision = useCallback(
+    (id: string) => {
+      const idx = dataRef.current.decisions.findIndex((d) => d.id === id);
+      if (idx === -1) return;
+      const deleted = dataRef.current.decisions[idx];
+      commitData(
+        (prev) => ({
+          ...prev,
+          decisions: prev.decisions.filter((d) => d.id !== id),
+        }),
+        true
+      );
+      showNotice(`已删除工程决策「${deleted.title}」`, 'info', {
+        durationMs: 6000,
+        action: {
+          label: '撤销',
+          onClick: () => {
+            commitData((prev) => {
+              if (prev.decisions.some((d) => d.id === deleted.id)) return prev;
+              const next = [...prev.decisions];
+              next.splice(Math.min(idx, next.length), 0, deleted);
+              return { ...prev, decisions: next };
+            }, true);
+          },
+        },
+      });
+    },
+    [commitData, showNotice]
+  );
+
+  const upsertExperience = useCallback(
+    (
+      exp: Omit<ExperienceRecord, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
+    ): ExperienceRecord => {
+      const nowIso = new Date().toISOString();
+      const existing = exp.id
+        ? dataRef.current.experiences.find((e) => e.id === exp.id)
+        : undefined;
+      const full: ExperienceRecord = {
+        ...exp,
+        id: exp.id || `exp_${Date.now()}`,
+        createdAt: existing?.createdAt ?? nowIso,
+        updatedAt: nowIso,
+      };
+      commitData(
+        (prev) => ({
+          ...prev,
+          experiences: existing
+            ? prev.experiences.map((e) => (e.id === full.id ? full : e))
+            : [full, ...prev.experiences],
+          pendingKnowledgeIds: exp.sourceItemId
+            ? (prev.pendingKnowledgeIds ?? []).filter((pid) => pid !== exp.sourceItemId)
+            : prev.pendingKnowledgeIds,
+        }),
+        true
+      );
+      return full;
+    },
+    [commitData]
+  );
+
+  const toggleExperienceStar = useCallback(
+    (id: string) => {
+      commitData(
+        (prev) => ({
+          ...prev,
+          experiences: prev.experiences.map((e) =>
+            e.id === id
+              ? { ...e, starred: !e.starred, updatedAt: new Date().toISOString() }
+              : e
+          ),
+        }),
+        true
+      );
+    },
+    [commitData]
+  );
+
+  const deleteExperience = useCallback(
+    (id: string) => {
+      const idx = dataRef.current.experiences.findIndex((e) => e.id === id);
+      if (idx === -1) return;
+      const deleted = dataRef.current.experiences[idx];
+      commitData(
+        (prev) => ({
+          ...prev,
+          experiences: prev.experiences.filter((e) => e.id !== id),
+        }),
+        true
+      );
+      showNotice(`已删除工程经验「${deleted.title}」`, 'info', {
+        durationMs: 6000,
+        action: {
+          label: '撤销',
+          onClick: () => {
+            commitData((prev) => {
+              if (prev.experiences.some((e) => e.id === deleted.id)) return prev;
+              const next = [...prev.experiences];
+              next.splice(Math.min(idx, next.length), 0, deleted);
+              return { ...prev, experiences: next };
+            }, true);
+          },
+        },
+      });
+    },
+    [commitData, showNotice]
+  );
+
+  const upsertNote = useCallback(
+    (
+      note: Omit<QuickNote, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
+    ): QuickNote => {
+      const nowIso = new Date().toISOString();
+      const existing = note.id
+        ? dataRef.current.notes.find((n) => n.id === note.id)
+        : undefined;
+      const full: QuickNote = {
+        ...note,
+        id: note.id || `note_${Date.now()}`,
+        createdAt: existing?.createdAt ?? nowIso,
+        updatedAt: nowIso,
+      };
+      commitData(
+        (prev) => ({
+          ...prev,
+          notes: existing
+            ? prev.notes.map((n) => (n.id === full.id ? full : n))
+            : [full, ...prev.notes],
+        }),
+        true
+      );
+      return full;
+    },
+    [commitData]
+  );
+
+  const deleteNote = useCallback(
+    (id: string) => {
+      const idx = dataRef.current.notes.findIndex((n) => n.id === id);
+      if (idx === -1) return;
+      const deleted = dataRef.current.notes[idx];
+      commitData(
+        (prev) => ({
+          ...prev,
+          notes: prev.notes.filter((n) => n.id !== id),
+        }),
+        true
+      );
+      showNotice(`已删除笔记「${deleted.title}」`, 'info', {
+        durationMs: 6000,
+        action: {
+          label: '撤销',
+          onClick: () => {
+            commitData((prev) => {
+              if (prev.notes.some((n) => n.id === deleted.id)) return prev;
+              const next = [...prev.notes];
+              next.splice(Math.min(idx, next.length), 0, deleted);
+              return { ...prev, notes: next };
+            }, true);
+          },
+        },
+      });
+    },
+    [commitData, showNotice]
+  );
+
+  // Principles
+  const togglePrincipleFavorite = useCallback(
+    (id: string) => {
+      commitData(
+        (prev) => ({
+          ...prev,
+          principles: prev.principles.map((p) =>
+            p.id === id ? { ...p, favorite: !p.favorite } : p
+          ),
+        }),
+        true
+      );
+    },
+    [commitData]
+  );
+
+  const addCustomPrinciple = useCallback(
+    (title: string, content: string, favorite = true) => {
+      const clean = content.trim();
+      if (!clean) return;
+      const item: PrincipleItem = {
+        id: `pr_custom_${Date.now()}`,
+        group: 'custom',
+        title: title.trim() || undefined,
+        content: clean,
+        favorite,
+        isBuiltin: false,
+        createdAt: new Date().toISOString(),
+      };
+      commitData(
+        (prev) => ({
+          ...prev,
+          principles: [item, ...prev.principles],
+        }),
+        true
+      );
+    },
+    [commitData]
+  );
+
+  const deletePrinciple = useCallback(
+    (id: string) => {
+      const idx = dataRef.current.principles.findIndex((p) => p.id === id);
+      if (idx === -1) return;
+      const deleted = dataRef.current.principles[idx];
+      commitData(
+        (prev) => ({
+          ...prev,
+          principles: prev.principles.filter((p) => p.id !== id),
+        }),
+        true
+      );
+      showNotice(`已删除准则「${deleted.title || deleted.content.slice(0, 14)}」`, 'info', {
+        durationMs: 6000,
+        action: {
+          label: '撤销',
+          onClick: () => {
+            commitData((prev) => {
+              if (prev.principles.some((p) => p.id === deleted.id)) return prev;
+              const next = [...prev.principles];
+              next.splice(Math.min(idx, next.length), 0, deleted);
+              return { ...prev, principles: next };
+            }, true);
+          },
+        },
+      });
+    },
+    [commitData, showNotice]
+  );
+
+  // Settings
+  const updateSettings = useCallback(
+    (patch: Partial<WorkspaceSettings>) => {
+      commitData(
+        (prev) => ({
+          ...prev,
+          settings: { ...prev.settings, ...patch },
+        }),
+        true
+      );
+    },
+    [commitData]
+  );
+
+  const toggleTheme = useCallback(() => {
+    commitData(
+      (prev) => ({
+        ...prev,
+        settings: {
+          ...prev.settings,
+          theme: prev.settings.theme === 'dark' ? 'light' : 'dark',
+        },
+      }),
+      true
+    );
+  }, [commitData]);
+
+  // Migration confirm, JSON import & CSV batch import
+  const confirmMigration = useCallback(() => {
+    if (!migrationPreview) return;
+    const prevSnapshot = dataRef.current;
+    try {
+      exportPreMigrationSnapshot(migrationPreview.rawSnapshot);
+      const check = verifyMigrationIntegrity(migrationPreview);
+      if (!check.ok) {
+        showNotice(`迁移校验失败，已自动回滚：${check.reason}`, 'error');
+        return;
+      }
+      const nextData: WorkspaceData = {
+        ...migrationPreview.migratedData,
+        revision: (prevSnapshot.revision ?? 0) + 1,
+      };
+      const ok = persistenceRef.current.flushNow(nextData);
+      if (!ok) {
+        persistenceRef.current.flushNow(prevSnapshot);
+        showNotice('写入迁移数据时存储异常，已保留原始数据。', 'error');
+        return;
+      }
+      setData(nextData);
+      dataRef.current = nextData;
+      setMigrationPreview(null);
+      showNotice('旧版数据无损迁移完成，原始快照已自动备份下载。');
+    } catch (err) {
+      persistenceRef.current.flushNow(prevSnapshot);
+      showNotice(
+        `迁移异常已回滚：${err instanceof Error ? err.message : '未知错误'}`,
+        'error'
+      );
+    }
+  }, [migrationPreview, showNotice]);
+
+  const importJsonFile = useCallback(
+    async (file: File) => {
+      const text = await file.text();
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(text);
+      } catch {
+        showNotice('JSON 文件格式无法解析，请确认备份文件完整性。', 'error');
+        return;
+      }
+
+      if (isLegacyBackupPayload(parsed)) {
+        const report = buildMigrationPreview(parsed, 'jsonFile', 0);
+        setMigrationPreview(report);
+        setSettingsModalOpen(false);
+        return;
+      }
+
+      const v26 = parsed as WorkspaceBackupV26;
+      if (v26 && v26.schemaVersion === 26 && Array.isArray(v26.workItems)) {
+        const restoredFiles = await restoreAttachmentsFromBackup(v26);
+        const { attachmentsData: _discard, ...cleanData } = v26;
+        void _discard;
+        commitData(() => cleanData, true);
+        setSettingsModalOpen(false);
+        showNotice(
+          `已恢复 V26 备份（${cleanData.workItems.length} 条事项${
+            restoredFiles > 0 ? `，${restoredFiles} 个附件` : ''
+          }）`
+        );
+        return;
+      }
+
+      showNotice('未识别的备份文件格式。', 'error');
+    },
+    [commitData, showNotice]
+  );
+
+  const applyCsvImport = useCallback(
+    (preview: CsvImportPreview): { inserted: number; updated: number } => {
+      let inserted = 0;
+      let updated = 0;
+      const nowIso = new Date().toISOString();
+
+      commitData((prev) => {
+        const nextItems = [...prev.workItems];
+        for (const row of preview.rows) {
+          if (row.action === 'update' && row.id) {
+            const idx = nextItems.findIndex((it) => it.id === row.id);
+            if (idx !== -1) {
+              nextItems[idx] = {
+                ...nextItems[idx],
+                ...row.patch,
+                id: nextItems[idx].id,
+                updatedAt: nowIso,
+              };
+              updated += 1;
+              continue;
+            }
+          }
+          const id =
+            row.patch.id && !nextItems.some((it) => it.id === row.patch.id)
+              ? row.patch.id
+              : generateWorkItemId(row.patch.kind, nextItems);
+          const created: WorkItem = {
+            id,
+            kind: row.patch.kind,
+            title: row.patch.title,
+            project: row.patch.project || prev.settings.activeProject || 'E68',
+            category: row.patch.category || '综合事务',
+            status: row.patch.status || '未开始',
+            priority: row.patch.priority || 'P2',
+            risk: row.patch.risk || 'Medium',
+            projectPhase: row.patch.projectPhase,
+            ecrStage: row.patch.ecrStage,
+            dueDate: row.patch.dueDate,
+            doneDate: row.patch.doneDate,
+            waitingOn: row.patch.waitingOn,
+            verificationEvidence: row.patch.verificationEvidence,
+            resume: row.patch.resume ?? {
+              stoppedAt: '',
+              ruledOut: '',
+              firstStepBack: '',
+              updatedAt: nowIso,
+            },
+            hypotheses: row.patch.kind === 'issue' ? [] : undefined,
+            experiments: row.patch.kind === 'issue' ? [] : undefined,
+            reminders: [],
+            attachments: [],
+            logs: [],
+            createdAt: nowIso,
+            updatedAt: nowIso,
+          };
+          nextItems.unshift(created);
+          inserted += 1;
+        }
+        return { ...prev, workItems: nextItems };
+      }, true);
+
+      showNotice(
+        `CSV 导入完成：新增 ${inserted} 条，更新 ${updated} 条${
+          preview.downgradedCount > 0
+            ? `（${preview.downgradedCount} 条缺验证证据问题已保持「进行中」）`
+            : ''
+        }`
+      );
+      return { inserted, updated };
+    },
+    [commitData, showNotice]
+  );
+
+  const resetDemoData = useCallback(() => {
+    const fresh = createDemoSeedData();
+    commitData(() => fresh, true);
+    setSelectedItemId(null);
+    showNotice('已恢复默认示例数据');
+  }, [commitData, showNotice]);
+
+  // Safe Reset: exports verified full JSON backup (including attachments) first, aborts on error, then clears IDB attachments & seeds demo
+  const resetDemoDataWithBackup = useCallback(async () => {
+    if (isReadOnlyRef.current) {
+      return { ok: false, error: '当前窗口处于只读模式，请先接管编辑权' };
+    }
+    try {
+      const { filename } = await exportFullBackupJson(dataRef.current);
+      await clearAllFileRecords();
+      await persistenceRef.current.clearAllStores();
+      const fresh: WorkspaceData = {
+        ...createDemoSeedData(),
+        revision: (dataRef.current.revision ?? 0) + 1,
+      };
+      dataRef.current = fresh;
+      setData(fresh);
+      persistenceRef.current.flushNow(fresh);
+      setSelectedItemId(null);
+      setCompletionPrompt(null);
+      showNotice(`已先自动备份 ${filename}，并完成演示数据重置`);
+      return { ok: true, backupFilename: filename };
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : '自动备份失败或被浏览器拦截，已中止重置';
+      showNotice(`重置已中止：${msg}`, 'error');
+      return { ok: false, error: msg };
+    }
+  }, [showNotice]);
+
+  const backupOverdue = useMemo(
+    () => isBackupOverdue(data.settings.lastBackupAt, 7),
+    [data.settings.lastBackupAt]
+  );
+
+  const latestNotice = notices.length > 0 ? notices[notices.length - 1] : null;
+
+  const value = useMemo<WorkspaceContextValue>(
+    () => ({
+      data,
+      todayDate,
+      activeTab,
+      setActiveTab,
+      quickCaptureTrigger,
+      requestQuickCapture,
+      selectedItemId,
+      selectItem,
+      focusFieldRequest,
+      clearFocusFieldRequest: () => setFocusFieldRequest(null),
+      flushNow,
+      lastSavedAt,
+      storageError,
+      dismissStorageError: () => {
+        persistenceRef.current.clearError();
+        setStorageError(null);
+      },
+      backupOverdue,
+      isReadOnlyTab,
+      readOnlyReason,
+      takeoverWriteLock,
+      commandPaletteOpen,
+      setCommandPaletteOpen,
+      shortcutHelpOpen,
+      setShortcutHelpOpen,
+      eveningReviewOpen,
+      setEveningReviewOpen,
+      meetingModalOpen,
+      setMeetingModalOpen,
+      settingsModalOpen,
+      setSettingsModalOpen,
+      guideQuickDrawerOpen,
+      setGuideQuickDrawerOpen,
+      previewAttachment,
+      setPreviewAttachment,
+      migrationPreview,
+      dismissMigrationPreview: () => setMigrationPreview(null),
+      confirmMigration,
+      importJsonFile,
+      applyCsvImport,
+      firedReminders,
+      missedWhileAwayCount,
+      reminderModalDismissed,
+      setReminderModalDismissed,
+      addReminder,
+      acknowledgeReminder,
+      snoozeReminder,
+      cancelReminder,
+      createWorkItem,
+      updateWorkItem,
+      deleteWorkItem,
+      toggleCompleteWorkItem,
+      convertWorkItemKind,
+      createLinkedWorkItem,
+      addWorkItemLog,
+      toggleFocusForDate,
+      setFocusIdsForDate,
+      markEveningChecked,
+      completionPrompt,
+      dismissCompletionPrompt: () => setCompletionPrompt(null),
+      pendingKnowledgeItems,
+      removePendingKnowledge,
+      prefillExperienceSource,
+      startExperienceFromWorkItem,
+      clearPrefillExperienceSource: () => setPrefillExperienceSource(null),
+      addProject,
+      updateProject,
+      renameAndUpdateProject,
+      deleteProject,
+      setActiveProject,
+      toggleVModelItem,
+      cycleVModelItemState,
+      updateVModelItem,
+      addVModelItem,
+      deleteVModelItem,
+      addPrototype,
+      updatePrototype,
+      deletePrototype,
+      addEcrHistory,
+      toggleEcrChecklist,
+      updateCustomConfig,
+      resetEcrConfigToDefault,
+      clearSampleData,
+      upsertSceneGuide,
+      deleteSceneGuide,
+      reorderSceneGuide,
+      upsertContact,
+      deleteContact,
+      upsertDecision,
+      deleteDecision,
+      upsertExperience,
+      toggleExperienceStar,
+      deleteExperience,
+      upsertNote,
+      deleteNote,
+      togglePrincipleFavorite,
+      addCustomPrinciple,
+      deletePrinciple,
+      updateSettings,
+      toggleTheme,
+      notice: latestNotice,
+      notices,
+      dismissNotice,
+      showNotice,
+      resetDemoData,
+      resetDemoDataWithBackup,
+    }),
+    [
+      data,
+      todayDate,
+      activeTab,
+      quickCaptureTrigger,
+      requestQuickCapture,
+      selectedItemId,
+      selectItem,
+      focusFieldRequest,
+      flushNow,
+      lastSavedAt,
+      storageError,
+      backupOverdue,
+      isReadOnlyTab,
+      readOnlyReason,
+      takeoverWriteLock,
+      commandPaletteOpen,
+      shortcutHelpOpen,
+      eveningReviewOpen,
+      meetingModalOpen,
+      settingsModalOpen,
+      guideQuickDrawerOpen,
+      previewAttachment,
+      migrationPreview,
+      confirmMigration,
+      importJsonFile,
+      applyCsvImport,
+      firedReminders,
+      missedWhileAwayCount,
+      reminderModalDismissed,
+      addReminder,
+      acknowledgeReminder,
+      snoozeReminder,
+      cancelReminder,
+      createWorkItem,
+      updateWorkItem,
+      deleteWorkItem,
+      toggleCompleteWorkItem,
+      convertWorkItemKind,
+      createLinkedWorkItem,
+      addWorkItemLog,
+      toggleFocusForDate,
+      setFocusIdsForDate,
+      markEveningChecked,
+      completionPrompt,
+      pendingKnowledgeItems,
+      removePendingKnowledge,
+      prefillExperienceSource,
+      startExperienceFromWorkItem,
+      addProject,
+      updateProject,
+      renameAndUpdateProject,
+      deleteProject,
+      setActiveProject,
+      toggleVModelItem,
+      cycleVModelItemState,
+      updateVModelItem,
+      addVModelItem,
+      deleteVModelItem,
+      addPrototype,
+      updatePrototype,
+      deletePrototype,
+      addEcrHistory,
+      toggleEcrChecklist,
+      updateCustomConfig,
+      resetEcrConfigToDefault,
+      clearSampleData,
+      upsertSceneGuide,
+      deleteSceneGuide,
+      reorderSceneGuide,
+      upsertContact,
+      deleteContact,
+      upsertDecision,
+      deleteDecision,
+      upsertExperience,
+      toggleExperienceStar,
+      deleteExperience,
+      upsertNote,
+      deleteNote,
+      togglePrincipleFavorite,
+      addCustomPrinciple,
+      deletePrinciple,
+      updateSettings,
+      toggleTheme,
+      latestNotice,
+      notices,
+      dismissNotice,
+      showNotice,
+      resetDemoData,
+      resetDemoDataWithBackup,
+    ]
+  );
+
+  return (
+    <WorkspaceContext.Provider value={value}>
+      {children}
+    </WorkspaceContext.Provider>
+  );
+}
+
+export function useWorkspace() {
+  const ctx = useContext(WorkspaceContext);
+  if (!ctx) throw new Error('useWorkspace must be used within WorkspaceProvider');
+  return ctx;
+}

@@ -1,0 +1,176 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, it } from 'node:test';
+
+type RGBA = [number, number, number, number];
+
+function parseThemeBlock(css: string, selector: ':root' | '.dark'): Record<string, string> {
+  const escaped = selector.replace('.', '\\.');
+  const re = new RegExp(`${escaped}\\s*\\{([\\s\\S]*?)\\}`, 'm');
+  const match = css.match(re);
+  assert.ok(match, `Could not find ${selector} block in theme.css`);
+
+  const tokens: Record<string, string> = {};
+  for (const line of match[1].split('\n')) {
+    const m = line.match(/^\s*(--[a-z0-9-]+)\s*:\s*([^;]+);/i);
+    if (m) {
+      tokens[m[1]] = m[2].trim();
+    }
+  }
+  return tokens;
+}
+
+function parseColor(value: string): RGBA {
+  if (value.startsWith('#')) {
+    const hex = value.slice(1);
+    if (hex.length === 3) {
+      return [
+        parseInt(hex[0] + hex[0], 16),
+        parseInt(hex[1] + hex[1], 16),
+        parseInt(hex[2] + hex[2], 16),
+        1,
+      ];
+    }
+    return [
+      parseInt(hex.slice(0, 2), 16),
+      parseInt(hex.slice(2, 4), 16),
+      parseInt(hex.slice(4, 6), 16),
+      1,
+    ];
+  }
+  const m = value.match(/^rgba?\(([^)]+)\)$/i);
+  assert.ok(m, `Unsupported color format: ${value}`);
+  const parts = m[1].split(',').map((s) => parseFloat(s.trim()));
+  return [parts[0], parts[1], parts[2], parts[3] ?? 1];
+}
+
+function compositeOver(fg: RGBA, bg: RGBA): RGBA {
+  const a = fg[3];
+  return [
+    Math.round(fg[0] * a + bg[0] * (1 - a)),
+    Math.round(fg[1] * a + bg[1] * (1 - a)),
+    Math.round(fg[2] * a + bg[2] * (1 - a)),
+    1,
+  ];
+}
+
+function relativeLuminance(rgb: RGBA): number {
+  const [r, g, b] = rgb.slice(0, 3).map((v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrastRatio(c1: RGBA, c2: RGBA): number {
+  const l1 = relativeLuminance(c1);
+  const l2 = relativeLuminance(c2);
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+}
+
+const cssPath = path.resolve(process.cwd(), 'src/styles/theme.css');
+const cssText = fs.readFileSync(cssPath, 'utf8');
+
+const themes: Array<{ name: string; tokens: Record<string, string> }> = [
+  { name: 'Light (:root)', tokens: parseThemeBlock(cssText, ':root') },
+  { name: 'Dark (.dark)', tokens: parseThemeBlock(cssText, '.dark') },
+];
+
+describe('WCAG 2.x Contrast Audit for theme.css', () => {
+  for (const theme of themes) {
+    describe(theme.name, () => {
+      const t = theme.tokens;
+      const surfaces = [
+        '--bg-canvas',
+        '--bg-surface',
+        '--bg-subtle',
+        '--bg-hover',
+        '--bg-active',
+        '--bg-focus-tint',
+      ];
+      const textTokens = ['--text-primary', '--text-secondary', '--text-muted'];
+
+      it('all typography tokens achieve >= 4.5:1 across all 6 surfaces', () => {
+        for (const textKey of textTokens) {
+          for (const surfKey of surfaces) {
+            const r = contrastRatio(parseColor(t[textKey]), parseColor(t[surfKey]));
+            assert.ok(
+              r >= 4.5,
+              `${theme.name} ${textKey} (${t[textKey]}) on ${surfKey} (${t[surfKey]}) = ${r.toFixed(2)}:1 < 4.5`
+            );
+          }
+        }
+      });
+
+      it('dark navigation rail typography achieves >= 4.5:1 against rail start & end backgrounds', () => {
+        for (const railText of ['--rail-text', '--rail-text-muted', '--rail-text-subtle']) {
+          for (const railBg of ['--rail-bg', '--rail-bg-end']) {
+            const r = contrastRatio(parseColor(t[railText]), parseColor(t[railBg]));
+            assert.ok(
+              r >= 4.5,
+              `${theme.name} ${railText} (${t[railText]}) on ${railBg} (${t[railBg]}) = ${r.toFixed(2)}:1 < 4.5`
+            );
+          }
+        }
+      });
+
+      it('accent text achieves >= 4.5:1 on surface, canvas, subtle, and hover', () => {
+        for (const surfKey of ['--bg-canvas', '--bg-surface', '--bg-subtle', '--bg-hover']) {
+          const r = contrastRatio(parseColor(t['--accent']), parseColor(t[surfKey]));
+          assert.ok(
+            r >= 4.5,
+            `${theme.name} --accent (${t['--accent']}) on ${surfKey} (${t[surfKey]}) = ${r.toFixed(2)}:1 < 4.5`
+          );
+        }
+      });
+
+      it('solid buttons (--on-accent on --accent-solid & --sem-red-solid) achieve >= 4.5:1', () => {
+        const onAccent = parseColor(t['--on-accent']);
+        for (const solidKey of ['--accent-solid', '--sem-red-solid']) {
+          const r = contrastRatio(onAccent, parseColor(t[solidKey]));
+          assert.ok(
+            r >= 4.5,
+            `${theme.name} --on-accent on ${solidKey} (${t[solidKey]}) = ${r.toFixed(2)}:1 < 4.5`
+          );
+        }
+      });
+
+      it('semantic text tokens achieve >= 4.5:1 on --bg-surface and corresponding --sem-*-soft', () => {
+        const surface = parseColor(t['--bg-surface']);
+        const pairs: Array<[string, string]> = [
+          ['--sem-red-text', '--sem-red-soft'],
+          ['--sem-amber-text', '--sem-amber-soft'],
+          ['--sem-green-text', '--sem-green-soft'],
+          ['--sem-purple-text', '--sem-purple-soft'],
+          ['--sem-teal-text', '--sem-teal-soft'],
+        ];
+        for (const [textKey, softKey] of pairs) {
+          const fg = parseColor(t[textKey]);
+          const onSurface = contrastRatio(fg, surface);
+          assert.ok(
+            onSurface >= 4.5,
+            `${theme.name} ${textKey} on --bg-surface = ${onSurface.toFixed(2)}:1 < 4.5`
+          );
+          const softBg = compositeOver(parseColor(t[softKey]), surface);
+          const onSoft = contrastRatio(fg, softBg);
+          assert.ok(
+            onSoft >= 4.5,
+            `${theme.name} ${textKey} on ${softKey} = ${onSoft.toFixed(2)}:1 < 4.5`
+          );
+        }
+      });
+
+      it('control border (--border-control) achieves >= 3.0:1 against --bg-surface and --bg-subtle', () => {
+        const ctrl = parseColor(t['--border-control']);
+        for (const surfKey of ['--bg-surface', '--bg-subtle']) {
+          const r = contrastRatio(ctrl, parseColor(t[surfKey]));
+          assert.ok(
+            r >= 3.0,
+            `${theme.name} --border-control (${t['--border-control']}) on ${surfKey} (${t[surfKey]}) = ${r.toFixed(2)}:1 < 3.0`
+          );
+        }
+      });
+    });
+  }
+});

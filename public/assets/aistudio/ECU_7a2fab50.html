@@ -1,0 +1,143 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>芯序 · 工程工作台</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f8fc;color:#20263b;font:14px/1.55 "Segoe UI","Microsoft YaHei","Noto Sans CJK SC",sans-serif;--p:#6551e9;--s:#747d93}button,input,select,textarea{font:inherit;color:inherit}button{background:none;border:none;cursor:pointer;padding:0;display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:9px;transition:.15s}button:hover{color:var(--p);background:#f2f1ff}svg{flex-shrink:0;vertical-align:middle}aside{width:224px;position:fixed;inset:0 auto 0 0;background:white;border-right:1px solid #e5e8f1;padding:32px 18px 22px;display:flex;flex-direction:column;overflow:auto}header,.line,.bar,.row,.meta,.brand,.actions{display:flex;align-items:center;gap:12px}.brand{padding:0 10px;margin-bottom:42px;font-weight:750;font-size:22px;letter-spacing:1px}.brand small{display:block;font:600 10px Arial;letter-spacing:1.5px;color:#8790a6;margin-top:2px}aside button{width:100%;justify-content:flex-start;padding:12px 15px;gap:13px;color:#575f76;margin-bottom:5px;font-weight:500}aside .active{background:#eeebff;color:var(--p);font-weight:650}.section{margin:25px 9px 12px;padding:24px 5px 0;border-top:1px solid #edf0f5;color:var(--s);font-size:12px;display:flex;justify-content:space-between}.section button{width:auto;margin:0;padding:0}.dot{width:9px;height:9px;border-radius:3px;display:inline-block;flex:none;margin:0 5px}.foot{margin-top:auto;padding-top:35px}.foot small{display:flex;gap:7px;align-items:center;color:var(--s);margin:14px 14px 0}main{margin-left:224px;padding:36px 4%;max-width:1570px}header,.bar{justify-content:space-between}header{margin-bottom:26px}h1,h2,h3,p{margin:0}h1{font-size:27px}h2{font-size:18px}header p,small,.meta,.sub{color:var(--s);font-size:13px}header p{margin-top:5px}.btn,.primary,input,textarea,select,.search{border:1px solid #dfe3ee;background:white;border-radius:9px;padding:10px 15px;outline-color:var(--p)}.primary{background:var(--p);color:white;border-color:transparent;font-weight:550;box-shadow:0 3px 7px #5546ce1a}.primary:hover{background:#5541d7;color:white}.search{color:#8890a4;min-width:240px;justify-content:flex-start;font-size:13px}kbd{font:11px Arial;background:#f6f7fa;border:1px solid #e7e9f1;border-radius:5px;padding:3px 6px;margin-left:auto}.hero{background:linear-gradient(110deg,#f0efff,#e2dfff);border:1px solid #dad6ff;border-radius:19px;position:relative;overflow:hidden;padding:27px 30px;margin-bottom:24px}.art{position:absolute;right:0;top:0;height:100%;width:45%;pointer-events:none}.focus{position:relative;width:61%}.focus h2{font-size:24px;margin:12px 0 10px;overflow-wrap:anywhere}.violet{color:var(--p);font-weight:600}.meta{gap:8px;flex-wrap:wrap}.focus .meta{color:#5b6180}.focus .actions{margin-top:24px}.focus .btn{background:#ffffff99;border-color:#d9d6f8;color:#554b98}.grid{display:grid;grid-template-columns:1.38fr 1fr;gap:22px;align-items:start}.card{background:white;border:1px solid #e6e9f2;border-radius:16px;box-shadow:0 3px 9px #22335a03;padding:22px 23px;min-width:0}.link{font-size:13px;color:var(--p);padding:4px;gap:3px}.tabs{display:flex;gap:20px;margin-top:13px;border-bottom:1px solid #edf0f5;overflow:auto}.tabs button{white-space:nowrap;font-size:13px;color:var(--s);padding:9px 0 12px;border-radius:0;border-bottom:2px solid transparent}.tabs .on{color:var(--p);border-color:var(--p);font-weight:600}.row{padding:16px 0;border-bottom:1px solid #eef0f6;cursor:pointer}.row:hover{background:#fafaff}.row:last-child{border:none}.grow{flex:1;min-width:0;text-align:left;display:block}.title{font-size:14px;font-weight:550;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.row .meta{margin-top:5px;font-size:12px}.check{width:19px;height:19px;border:1.6px solid #bcc3d4;border-radius:50%;flex:none}.check:hover{border-color:var(--p)}.checked{background:var(--p);color:white;border:none}.done{text-decoration:line-through;color:#9098aa}.tag{padding:2px 8px;border-radius:5px;font-size:12px;white-space:nowrap}.high{background:#ffefee;color:#d94a44}.mid{background:#fff5de;color:#b6750e}.low{background:#e8f7f3;color:#198977}.add{padding:12px 0 0;color:var(--s)}.file{height:41px;width:35px;display:grid;place-items:end center;padding-bottom:5px;background:var(--bg);color:var(--ink);font:bold 10px/1.5 Arial;clip-path:polygon(0 0,68% 0,100% 27%,100% 100%,0 100%);border-radius:5px;position:relative}.file:before{content:"";position:absolute;right:0;top:0;border:6px solid var(--ink);opacity:.24;border-radius:0 0 0 4px}.docs{margin-top:10px}.drop{width:100%;border:1.5px dashed #cdc9f6;background:#fafaff;color:#7164cb;padding:17px 6px;margin-top:15px;font-size:13px}.demo{text-align:center;color:#838ba1;font-size:12px;margin:20px 0}.empty{text-align:center;padding:36px 5px;color:var(--s)}dialog{border:none;border-radius:18px;width:min(490px,94%);padding:26px;color:inherit;box-shadow:0 20px 100px #20204333}dialog::backdrop{background:#15193755}label{display:block;margin:14px 0;font-size:13px;color:#58627a}input,select,textarea{width:100%;margin-top:6px;color:#232944}textarea{resize:vertical}.actions{flex-wrap:wrap}.actions label{flex:1;min-width:125px}.end{justify-content:flex-end;margin-top:20px}.danger{color:#c44444;margin-right:auto;padding:8px}.sub{margin:14px 0;overflow-wrap:anywhere}#toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#262942;color:white;border-radius:11px;padding:12px 20px;z-index:10}#toast button{color:#c7bdff;margin-left:16px}.drag main:after{content:"松开鼠标，保存到文档库";position:fixed;inset:10%;background:#f4f1ffed;border:3px dashed var(--p);border-radius:20px;display:grid;place-items:center;font-size:22px;color:var(--p);pointer-events:none}.menu{display:none}.clip{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:1100px){aside{width:190px;padding:25px 10px}main{margin-left:190px;padding:28px 2.5%}.grid{gap:14px}.card{padding:18px 15px}.search{min-width:180px}}
+@media(max-width:940px){.grid{grid-template-columns:1fr}.search{min-width:0}.search span,kbd{display:none}.focus{width:70%}.art{width:36%}}
+@media(max-width:740px){aside{display:none;z-index:4;width:235px;box-shadow:0 0 0 100vw #11132a66}aside.show{display:flex}main{margin:0;padding:20px 15px}.menu{display:flex}h1{font-size:20px}.hero{padding:18px}.focus h2{font-size:19px}.focus{width:100%}.art{height:100px;top:0;opacity:.34}.focus h2{width:80%}header .primary,.search{padding:9px}header p{font-size:11px}.actions,header,.line{gap:7px}.tabs{gap:15px}.card{padding:17px 14px}.row{gap:9px}.focus .actions{margin-top:16px}}
+</style>
+<aside id="side"></aside><main id="app"></main><dialog id="modal"></dialog><input hidden type=file multiple id="upload"><input hidden type=file accept=".json" id="restore"><div hidden id="toast"></div>
+<script>
+const $=id=>document.getElementById(id),app=$('app'),side=$('side'),modal=$('modal'),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';')
+const paths={home:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',task:'M9 5h12M9 12h12M9 19h12M2 5l1.5 1.5L6 3M2 12l1.5 1.5L6 10M2 19l1.5 1.5L6 17',folder:'M2 6q0-2 2-2h6l2 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2zM2 10h20',plus:'M5 12h14M12 5v14',search:'M17 17l5 5M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0',ok:'M4 12l5 5L20 6',arrow:'M9 5l7 7-7 7',close:'M5 5l14 14M19 5L5 19',clock:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 2',up:'M12 16V3M6 9l6-6 6 6M3 15v4q0 2 2 2h14q2 0 2-2v-4',db:'M3 6a9 3.5 0 1 0 18 0 9 3.5 0 1 0-18 0M3 6v12a9 3.5 0 0 0 18 0V6M3 12a9 3.5 0 0 0 18 0',lock:'M5 10h14v11H5zM8 10V6a4 4 0 0 1 8 0v4',menu:'M3 6h18M3 12h18M3 18h18',focus:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0M12 12L22 2',swap:'M3 10a9 9 0 0 1 16-4l2 3m0-6v6h-6M21 14a9 9 0 0 1-16 4l-2-3m0 6v-6h6'}
+const icon=(key,n=18)=>'<svg width="'+n+'" height="'+n+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[key]+'"/></svg>'
+const art=`<svg class="art" viewBox="0 0 440 220" fill="none"><defs>
+<linearGradient id="board" x2="1" y2="1"><stop stop-color="#aa9afa"/><stop offset=".55" stop-color="#7964ef"/><stop offset="1" stop-color="#5543c7"/></linearGradient>
+<linearGradient id="edge"><stop stop-color="#7763dc"/><stop offset=".5" stop-color="#5749bd"/><stop offset=".51" stop-color="#413590"/><stop offset="1" stop-color="#8272ee"/></linearGradient>
+<pattern id="grid" width="60" height="32" patternUnits="userSpaceOnUse"><path d="M0 16L30 0 60 16 30 32Z" stroke="#b5a8fa" opacity=".35"/></pattern>
+<g id="pcb"><path d="M-118 0v10l118 62 118-62V0" fill="url(#edge)"/><path d="M-118 0L0-62 118 0 0 62Z" fill="url(#board)" stroke="#f4f3ff"/><path d="M-102 0L0-54 102 0 0 54Z" stroke="#c6beff"/></g>
+<g id="pins">${Array.from({length:10},(_,i)=>'<path d="M'+(-43+i*4.5)+' '+(24+i*2.35)+'v7l-6 3" stroke="#eceaff" stroke-width="2.8"/>').join('')}</g>
+<g id="part"><path d="M0 0l14 7 9-5v-7L9-12 0-7Z" fill="#40368e"/><path d="M0-7l14 7 9-5L9-12Z" fill="#f7f6ff"/><path d="M0-7v7l4 2v-7M14 0v7l9-5v-7" fill="#c3bcff"/></g></defs>
+<rect width="500" height="260" y="-20" fill="url(#grid)"/>
+<g stroke="#b4a7f8" stroke-width="1.5">${[0,1,2,3].map(i=>`<path transform="translate(0 ${i*12})" d="M42 68h49l117 61M280 100l116-62h52M92 198l100-54M301 132l71 38h50"/><circle cx="42" cy="${68+i*12}" r="3" fill="white"/>`).join('')}</g>
+<g transform="translate(245 125)"><use href="#pcb" y="19" opacity=".19"/><use href="#pcb" y="9" opacity=".48"/><use href="#pcb"/>
+<g stroke="#d7d0ff">${[-1,1].map(s=>`<g transform="scale(${s} 1)">${[0,1,2,3,4].map(i=>`<path d="M0 ${i*5}h38l30 16h10M12 ${-i*5}l40-21h14"/><circle cx="78" cy="${16+i*5}" r="2" fill="white"/>`).join('')}</g>`).join('')}</g>
+<use href="#part" x="-83" y="5"/><use href="#part" x="-60" y="19"/><use href="#part" x="-32" y="34"/><use href="#part" x="5" y="39"/><use href="#part" x="66" y="3"/><use href="#part" x="44" y="16"/>
+<path d="M-55 0L0-29 55 0 0 29Z" fill="#372c8f" opacity=".6"/>
+<g transform="translate(0 -54)"><use href="#pins"/><use href="#pins" transform="scale(-1 1)"/><path d="M-51 0v21L0 48l51-27V0" fill="#312978"/><path d="M0 48V26L51 0v21" fill="#211c57"/><path d="M-51 0L0-27 51 0 0 27Z" fill="#5043a9" stroke="#dad4ff"/><path d="M-36 0L0-19 36 0 0 19Z" fill="#9284fc" stroke="#b5acff"/><path d="M-19 0L0-10 19 0 0 10Z" fill="#d9d5ff"/></g></g></svg>`
+let db,d,page='home',tab=0,skip=0,query='',timer
+const date=(n=0)=>{let a=new Date();a.setDate(a.getDate()+n);return [a.getFullYear(),String(a.getMonth()+1).padStart(2,'0'),String(a.getDate()).padStart(2,'0')].join('-')}
+const colors=['#7461ef','#16b39a','#ef9a40','#4786df','#e47696'],names={home:'今日工作台',task:'任务清单',folder:'文档库',find:'搜索结果'},levels=['高','中','低'],cats=['全部','原理图 / PCB','BOM / 物料','测试 / 验证','规格书','其他']
+function seed(){
+let projects=['BLDC ECU','电子水泵','散热风扇']
+return {projects,demo:true,tasks:[['确认 BLDC ECU Rev.B 原理图修改项',0,0,0],['整理 EMC 预扫测试数据',0,0,1],['核对功率 MOS 管替代料规格',1,0,1],['更新风扇驱动板 BOM',2,0,2],['跟进供应商样片交期',1,1,1,true],['提交样板焊接清单',0,0,1,false,true]].map(([name,p,n,l,w,done],i)=>({name,p:projects[p],due:date(n),l,w:!!w,done:!!done,id:i+1,sample:true,note:''})),docs:['BLDC_ECU_原理图_Rev.B.pdf','水泵控制板_BOM_V2.1.xlsx','EMC_预扫测试报告.docx','MOSFET_规格书.pdf'].map((name,i)=>({id:i+10,name,p:projects[i%2],cat:cats[i+1],at:date(-i),sample:true,note:'演示条目，未附实际文件。'}))}
+}
+const openDB=indexedDB.open('xin-xu-ecu-local-v1',1)
+openDB.onupgradeneeded=()=>openDB.result.createObjectStore('data')
+openDB.onerror=()=>app.textContent='无法使用本地存储，请使用普通窗口打开并允许浏览器保存数据。'
+openDB.onsuccess=async()=>{db=openDB.result;let r=db.transaction('data').objectStore('data').get('all');r.onsuccess=()=>{d=r.result||seed();render();if(!r.result)save()}}
+let saved
+function save(){
+let state=d,tx=db.transaction('data','readwrite');tx.objectStore('data').put(state,'all')
+tx.oncomplete=()=>saved=structuredClone(state)
+tx.onabort=()=>{d=saved||seed();render();alert('保存失败，请检查浏览器剩余空间。本次更改未保存。')}
+}
+function commit(msg,undo){modal.close();skip=0;render();save();if(msg)tell(msg,undo)}
+function tell(msg,undo){clearTimeout(timer);let t=$('toast');t.hidden=false;t.innerHTML=esc(msg)+(undo?'<button>撤销</button>':'');if(undo)t.firstElementChild.onclick=()=>{t.hidden=true;undo()};timer=setTimeout(()=>t.hidden=true,5000)}
+function go(p){page=p;tab=skip=0;side.classList.remove('show');modal.close();render();scrollTo(0,0)}
+const project=()=>typeof page==='number'?d.projects[page]:''
+const dot=p=>'<i class="dot" style="background:'+colors[d.projects.indexOf(p)%5]+'"></i>'+esc(p)
+function due(t){return t.due?(t.due<date()&&!t.done?'<span style="color:#d34d48">已逾期 '+t.due.slice(5)+'</span>':t.due===date()?'今天':t.due===date(1)?'明天':t.due.slice(5)):'未排期'}
+function tasks(list){return list.map(t=>`<div class="row"><button aria-label="切换完成状态" class="check ${t.done?'checked':''}" onclick="toggle(${t.id})">${t.done?icon('ok',14):''}</button><button class="grow" onclick="edit(${t.id})"><span class="title ${t.done?'done':''}">${esc(t.name)}</span><span class="meta">${esc(t.p||'未分类')} · ${t.w?'跟进 ':''}${due(t)}</span></button><span class="tag ${['high','mid','low'][t.l]}">${levels[t.l]}优先级</span></div>`).join('')||'<div class="empty">这里暂时没有任务</div>'}
+function docs(list){return list.map(f=>{let ext=f.path&&!f.file?'路径':f.name.split('.').pop().slice(0,4).toUpperCase(),c=({PDF:'#ed5353',XLSX:'#16a371',DOCX:'#417ce3'})[ext]||'#7960e2'
+return `<div class="row"><span class="file" style="--ink:${c};--bg:${c}20">${esc(ext==='XLSX'?'XLS':ext==='DOCX'?'DOC':ext)}</span><button class="grow" onclick="fileEdit(${f.id})"><span class="title">${esc(f.name)}</span><span class="meta">${esc(f.p||f.cat)} · ${f.at===date()?'今天':f.at===date(-1)?'昨天':esc(f.at)}</span></button>${icon('arrow',15)}</div>`}).join('')||'<div class="empty">拖入常用文件，或记录文件路径</div>'}
+function tabs(arr){return '<div class="tabs">'+arr.map((a,i)=>`<button class="${tab===i?'on':''}" onclick="tab=${i};render()">${a}</button>`).join('')+'</div>'}
+function render(){
+let home=page==='home',p=project(),find=page==='find',library=page==='folder',heading=p||names[page]
+side.innerHTML=`<div class="brand"><svg width="37" height="39" viewBox="0 0 40 40"><path fill="#6851ec" d="M20 0L39 10 20 20 1 10ZM1 16l19 10 19-10v7L20 33 1 23Z"/><path fill="#a79aff" d="M1 26l19 10 19-10v5L20 41 1 31Z"/></svg><div>芯序<small>ECU WORKSPACE</small></div></div><nav>${['home','task','folder'].map(k=>`<button class="${page===k?'active':''}" onclick="go('${k}')">${icon(k,19)}${names[k]}</button>`).join('')}</nav><div class="section">我的项目<button aria-label="新建项目" onclick="newProject()">${icon('plus',16)}</button></div>${d.projects.map((a,i)=>`<button class="${page===i?'active':''}" onclick="go(${i})">${dot(''+a).split('</i>')[0]}</i><span class="clip">${esc(a)}</span></button>`).join('')}<div class="foot"><button onclick="backup()">${icon('db')}数据与备份</button><small>${icon('lock',14)}数据保存在本机</small></div>`
+const match=x=>(!p||x.p===p)&&(!find||[x.name,x.note,x.p,x.cat,x.path,x.due].join(' ').toLowerCase().includes(query.toLowerCase()))
+let all=d.tasks.filter(match).sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999')||a.l-b.l||a.id-b.id),ready=t=>!t.done&&(!t.w||t.due<=date())&&(!t.due||t.due<=date()),todo=all.filter(ready),next=todo[skip%todo.length],files=d.docs.filter(match)
+let groups=home?[todo,all.filter(t=>t.w&&!t.done&&t.due>date()),all.filter(t=>t.done&&((t.finished||t.due)===date()))]:[all.filter(t=>!t.done&&!t.w),all.filter(t=>!t.done&&t.w),all.filter(t=>t.done)]
+let today=new Date().toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long'})
+app.innerHTML=`<header><div class="line"><button class="menu" onclick="side.classList.add('show');event.stopPropagation()">${icon('menu')}</button><div style="overflow-wrap:anywhere"><h1>${esc(heading)}</h1><p>${home?today+'　·　今天还有 '+todo.length+' 项待处理':find?'关键词「'+esc(query)+'」':library?files.length+' 份文档':all.filter(t=>!t.done).length+' 项未完成'}</p></div></div>
+<div class="actions"><button aria-label="搜索" class="search" onclick="searchBox()">${icon('search')}<span>搜索任务、文档</span><kbd>Ctrl K</kbd></button><button class="primary" onclick="${library?'choose()':'edit()'}">${icon('plus')}${library?'添加文档':'新建任务'}</button></div></header>
+${home?`<section class="hero">${art}<div class="focus"><div class="line violet">${icon('focus',20)}现在先做</div><h2>${next?esc(next.name):'今天的待办已清空'}</h2>${next?`<div class="meta">${next.p?dot(next.p)+'　':''}${icon('clock',15)}${due(next)}${next.w?'跟进':next.due?'截止':''}　<span class="tag ${['high','mid','low'][next.l]}">${levels[next.l]}优先级</span></div><div class="actions"><button class="primary" onclick="toggle(${next.id})">${icon('ok')}标记完成</button>${todo.length>1?`<button class="btn" onclick="skip++;render()">${icon('swap',16)}换一项</button>`:''}<button class="link" onclick="edit(${next.id})">详情</button></div>`:'<p class="sub">可以查看后续安排，或记下刚想到的事。</p><button class="primary" onclick="edit()">＋ 新建任务</button>'}</div></section>`:''}
+<div class="${home||p||find?'grid':''}">${library?'':`<section class="card"><div class="bar"><h2>${home?'今日任务':'任务'}</h2>${home?`<button class="link" onclick="go('task')">查看全部 ${icon('arrow',14)}</button>`:p?'<button class="link" onclick="newProject(true)">编辑项目</button>':''}</div>${find?'':tabs(['待处理','等待中','已完成'].map((a,i)=>a+' '+groups[i].length))}${tasks(find?all:groups[tab])}<button class="add" onclick="edit()">${icon('plus')}添加任务</button></section>`}
+${page==='task'?'':`<section class="card"><div class="bar"><h2>${home?'最近文档':'文档'}</h2>${home?`<button class="link" onclick="go('folder')">查看全部 ${icon('arrow',14)}</button>`:'<button class="link" onclick="fileEdit()">＋ 记路径</button>'}</div>${library?tabs(cats):''}<div class="docs">${docs(home?files.slice(0,4):library&&tab?files.filter(f=>f.cat===cats[tab]):files)}</div><button class="drop" onclick="choose()">${icon('up')}拖入文件，或点击添加</button></section>`}</div>
+${d.demo?'<div class="demo">内含示例数据　<button class="link" onclick="clean()">清除示例，开始使用</button></div>':''}`
+}
+function box(title,body,fn,del,action='保存'){
+modal.innerHTML=`<div class="bar"><h2>${title}</h2><button aria-label="关闭" type="button" onclick="modal.close()">${icon('close')}</button></div><form id="form">${body}${fn?`<div class="actions end">${del?'<button type="button" class="danger" id="del">删除</button>':''}<button type="button" class="btn" onclick="modal.close()">取消</button><button class="primary">${action}</button></div>`:''}</form>`
+if(del)$('del').onclick=del
+$('form').onsubmit=e=>{e.preventDefault();if(fn)fn(Object.fromEntries(new FormData(e.target)))}
+modal.showModal()
+}
+const field=(label,key,val='',attrs='')=>`<label>${label}<input name="${key}" value="${esc(val)}" ${attrs}></label>`
+const select=(label,key,items,v)=>`<label>${label}<select name="${key}">${items.map(x=>`<option ${x===v?'selected':''} value="${esc(x)}">${esc(x||'未分类')}</option>`).join('')}</select></label>`
+const proj=x=>select('项目','p',['',...d.projects],x.p??project()),notes=x=>`<label>备注<textarea name="note" rows="3" placeholder="可写联系人、下一步、关键词…">${esc(x.note)}</textarea></label>`
+function remove(key,x){if(confirm('确定删除「'+x.name+'」？')){d[key]=d[key].filter(y=>x!==y);commit('已删除')}}
+function toggle(id){let t=d.tasks.find(x=>x.id===id),old={...t};t.done=!t.done;t.finished=t.done?date():'';commit(t.done?'已完成':'已重新打开',()=>{if(d.tasks.includes(t)){t.done=old.done;t.finished=old.finished;commit()}})}
+function edit(id){
+let t=d.tasks.find(x=>x.id===id)||{due:date(),l:1}
+box(id?'任务详情':'新建任务',field('要做什么？','name',t.name,'required autofocus placeholder="例如：找供应商确认样片到货时间"')+`<div class="actions">${proj(t)}${select('优先级','l',levels,levels[t.l])}</div><div class="actions">${select('状态','status',['待处理','等待中','已完成'],t.done?'已完成':t.w?'等待中':'待处理')}${field('<span id="when">截止日期</span>','due',t.due,'type="date"')}</div><small id="hint"></small>`+notes(t),v=>{
+if(!v.name.trim())return alert('请填写任务名称')
+Object.assign(t,{name:v.name.trim(),id:id||Date.now(),p:v.p,due:v.due,l:levels.indexOf(v.l),note:v.note,w:v.status==='等待中',done:v.status==='已完成',finished:v.status==='已完成'?t.finished||date():'',sample:false})
+if(!id)d.tasks.unshift(t);if(!id&&page==='find')page='home'
+tab=t.done?2:t.w&&!(page==='home'&&t.due<=date())?1:0
+commit(t.w?'已保存，将在跟进日列入待处理':'任务已保存')
+},id?()=>remove('tasks',t):null)
+let el=$('form').elements
+el.status.onchange=()=>{let w=el.status.value==='等待中';$('when').textContent=w?'下次跟进日':'截止日期';el.due.required=w;if(w&&(!el.due.value||el.due.value===date()))el.due.value=date(1);$('hint').textContent=w?'到跟进日自动回到首页待处理列表。':'今天到期、逾期和未排期任务会显示在首页。'}
+el.status.onchange();el.due.value=t.due
+}
+function newProject(rename=false){
+let old=rename?project():''
+box(rename?'编辑项目':'新建项目',field('项目名称','name',old,'autofocus required maxlength="45"'),v=>{
+let a=v.name.trim();if(!a||d.projects.some(p=>p===a&&a!==old))return alert('请输入未使用的项目名称')
+if(rename){d.projects[page]=a;for(let x of [...d.tasks,...d.docs])if(x.p===old)x.p=a}else{page=d.projects.push(a)-1;tab=0}
+commit('项目已保存')
+},rename?()=>{if([...d.tasks,...d.docs].some(x=>x.p===old))return alert('请先将项目内的任务和文档移出');if(confirm('删除空项目？')){d.projects.splice(page,1);page='home';tab=0;commit()}}:null)
+}
+function searchBox(){box('搜索任务和文档',field('可搜项目、名称、备注、路径或分类','q',query,'autofocus required type="search"')+'<small>包含已完成任务。搜索范围不含文件正文。</small>',v=>{query=v.q.trim();go('find')},null,'搜索')}
+function choose(){$('upload').click()}
+const classify=n=>/bom|物料/i.test(n)?2:/原理|pcb|schdoc|gerber/i.test(n)?1:/报告|测试|emc|验证|test/i.test(n)?3:/规格|手册|datasheet/i.test(n)?4:5
+function add(files){
+if(!files.length)return
+let batch=Array.from(files,(file,i)=>({id:Date.now()*1000+i,file,name:file.name,at:date(),p:project()||d.projects.find(p=>file.name.toLowerCase().replace(/[_-]/g,' ').includes(p.toLowerCase()))||'',cat:cats[classify(file.name)]}))
+d.docs.unshift(...batch);if(!project())page='folder';tab=0;commit('已添加 '+batch.length+' 份文档副本')
+}
+$('upload').onchange=e=>{add(e.target.files);e.target.value=''}
+document.ondragover=e=>{e.preventDefault();if(!modal.open&&e.dataTransfer.types.includes('Files'))document.body.classList.add('drag')}
+document.ondragleave=e=>{if(!e.relatedTarget)document.body.classList.remove('drag')}
+document.ondrop=e=>{e.preventDefault();document.body.classList.remove('drag');if(!modal.open)add(e.dataTransfer.files)}
+function download(file,name){let a=document.createElement('a');a.download=name;a.href=URL.createObjectURL(file);a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
+function fileEdit(id){
+let f=d.docs.find(x=>x.id===id)||{}
+box(id?'文档详情':'记录文件路径',(f.file?'<p class="sub">已保存独立副本，原文件修改后请重新添加。</p><button type="button" class="primary" id="get">下载副本</button>':'')+field('文档名称','name',f.name,id?'required':'placeholder="可留空，自动从路径提取"')+field('文件路径或链接','path',f.path,!id?'required autofocus placeholder="粘贴共享盘路径或内部链接"':'')+'<button class="link" id="copy" type="button">复制路径</button><div class="actions">'+proj(f)+select('文档分类','cat',cats.slice(1),f.cat||cats[5])+'</div>'+notes(f),v=>{
+v.path=v.path.trim();v.name=v.name.trim()||v.path.split(/[\\/]/).pop()
+if(!v.name||(!f.file&&!v.path&&!f.sample))return alert('请填写名称和路径')
+Object.assign(f,v,{id:id||Date.now()*1000,at:date(),sample:!!f.sample&&!v.path});if(!id)d.docs.unshift(f);tab=0;commit('文档信息已保存')
+},id?()=>remove('docs',f):null)
+if(f.file)$('get').onclick=()=>download(f.file,f.file.name||f.name)
+$('copy').onclick=async()=>{let input=$('form').elements.path;input.select();try{await navigator.clipboard.writeText(input.value);$('copy').textContent='已复制'}catch{$('copy').textContent='请按 Ctrl+C 复制'}}
+}
+function clean(){if(!confirm('清除演示任务、文档及未使用的默认项目？自己添加的内容会保留。'))return
+d.tasks=d.tasks.filter(t=>!t.sample);d.docs=d.docs.filter(f=>!f.sample);d.projects=d.projects.filter(p=>!seed().projects.includes(p)||[...d.tasks,...d.docs].some(x=>x.p===p));d.demo=false;page='home';tab=0;commit('示例已清除')}
+function backup(){box('数据与备份',`<p class="sub">数据仅保存在当前浏览器。清理浏览数据、更换电脑或移动网页文件都可能导致数据无法访问。请定期备份，并按公司保密规定存放备份。</p><p class="sub">备份包含任务、路径和文件副本，未加密。大型文档建议只记路径。</p><div class="actions"><button type="button" class="primary" id="export">导出完整备份</button><button type="button" class="btn" onclick="$('restore').click()">从备份恢复</button></div>`)
+$('export').onclick=async e=>{let b=e.currentTarget;b.disabled=true;b.textContent='正在打包…';try{
+let copy=structuredClone(d)
+for(let f of copy.docs)if(f.file){f.original=f.file.name;f.file=await new Promise((yes,no)=>{let r=new FileReader();r.onload=()=>yes(r.result);r.onerror=no;r.readAsDataURL(f.file)})}
+download(new Blob([JSON.stringify({version:1,data:copy})],{type:'application/json'}),'芯序备份-'+date()+'.json');modal.close()
+}catch{alert('导出失败，请检查文档大小和内存。')}finally{b.disabled=false;b.textContent='导出完整备份'}}
+}
+$('restore').onchange=async e=>{
+let file=e.target.files[0];e.target.value='';if(!file)return
+try{let {data:a,version}=JSON.parse(await file.text()),str=x=>typeof x==='string'
+if(version!==1||!a.projects.every(str)||!a.tasks.every(t=>[0,1,2].includes(t.l)&&str(t.due))||!Array.isArray(a.docs)||![...a.tasks,...a.docs].every(x=>Number.isSafeInteger(x.id)&&str(x.name)&&str(x.p)))throw Error()
+for(let f of a.docs)if(f.file){if(!/^data:[^,]*;base64,/.test(f.file))throw Error();let raw=atob(f.file.split(',')[1]);f.file=new File([Uint8Array.from(raw,c=>c.charCodeAt(0))],f.original||f.name,{type:f.file.slice(5,f.file.indexOf(';'))})}
+if(confirm('恢复 '+a.tasks.length+' 项任务、'+a.docs.length+' 份文档？当前全部数据将被覆盖。')){d=a;page='home';tab=0;commit('备份已恢复')}
+}catch{alert('无法读取，请选择芯序导出的完整 JSON 备份。')}
+}
+document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&!modal.open){e.preventDefault();searchBox()}})
+document.addEventListener('click',e=>{if(!side.contains(e.target))side.classList.remove('show')})
+let day=date();setInterval(()=>{if(d&&day!==date()){day=date();render()}},30000)
+</script></html>
